@@ -20,6 +20,10 @@ jobs:
     permissions:
       contents: read
       pages: write
+    env:
+      # Only the local Android E2E needs these tools. mise.lock has no checksum for android-sdk,
+      # so installing it here fails.
+      MISE_DISABLE_TOOLS: android-sdk,java,maestro
     steps:
       - name: Checkout
         uses: actions/checkout@v6
