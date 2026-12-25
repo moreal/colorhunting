@@ -66,9 +66,8 @@ describe("createPresence", () => {
     expect(container).toHaveTextContent("second");
   });
 
-  it("처음 나타날 때의 모션을 건너뛸 수 있다", () => {
+  it("처음 값도 나타나는 모션을 한 번 재생한다", () => {
     expect(renderPresence().enter).toHaveBeenCalledExactlyOnceWith(false);
-    expect(renderPresence({ skipInitialEnter: true }).enter).not.toHaveBeenCalled();
   });
 });
 

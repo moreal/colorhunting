@@ -374,6 +374,21 @@ describe("design system components", () => {
     expect(opener).toHaveFocus();
   });
 
+  it("정보 팝업은 관련 없는 상태가 바뀌어도 포커스를 옮기지 않는다", () => {
+    const [state, setState] = createSignal({ isOpen: true, isSaving: true });
+    render(() => (
+      <InfoPopup onClose={() => {}} open={state().isOpen} title="About Colorhunting">
+        <button type="button">Read details</button>
+      </InfoPopup>
+    ));
+    const contentButton = screen.getByRole("button", { name: "Read details" });
+    contentButton.focus();
+
+    settle(() => setState({ isOpen: true, isSaving: false }));
+
+    expect(contentButton).toHaveFocus();
+  });
+
   it("정보 팝업은 Tab 포커스를 대화상자 안에 가둔다", async () => {
     const user = userEvent.setup();
     render(() => <InfoPopupHarness />);

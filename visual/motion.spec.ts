@@ -56,21 +56,32 @@ test("정보 팝업은 서서히 나타나고 사라진 뒤 제거된다", async
   expect(closeFrames.at(-1)?.elements).toEqual([]);
 });
 
-test("닫히는 중인 팝업을 다시 열면 대화상자가 하나만 남는다", async ({ page }) => {
+test("닫히는 중인 팝업을 다시 열면 같은 대화상자가 다시 나타난다", async ({ page }) => {
   await openStory(page, "design-system-infopopup--interactive");
-  const opener = page.getByRole("button", { name: "Open information" });
-  await opener.click();
+  await page.getByRole("button", { name: "Open information" }).click();
   await expect(page.locator(".ds-dialog-backdrop")).toHaveCSS("opacity", "1");
+  await slowDownMotion(page);
 
-  await page.evaluate(async () => {
+  const interruption = await page.evaluate(async () => {
+    const backdrop = document.querySelector(".ds-dialog-backdrop");
+
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    const opacity = Number(backdrop === null ? 0 : getComputedStyle(backdrop).opacity);
+
     document.querySelector<HTMLElement>('[aria-label="Open information"]')?.click();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    return { isSameDialog: backdrop === document.querySelector(".ds-dialog-backdrop"), opacity };
   });
 
+  expect(interruption.opacity).toBeGreaterThan(0);
+  expect(interruption.opacity).toBeLessThan(1);
+  expect(interruption.isSameDialog).toBe(true);
   await expect(page.locator(".ds-dialog-backdrop")).toHaveCSS("opacity", "1");
-  await page.waitForTimeout(300);
   await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Close information" })).toBeFocused();
 });
 
 test("순서가 바뀐 이미지는 이전 위치에서 새 위치로 미끄러진다", async ({ page }) => {
@@ -111,6 +122,89 @@ test("끌고 있는 이미지는 포인터를 부드럽게 따라간다", async 
   expectToRise(lefts);
   expect(new Set(lefts.map(Math.round)).size).toBeGreaterThan(3);
 });
+
+test("미끄러지는 중에 순서를 되돌리면 현재 위치에서 돌아간다", async ({ page }) => {
+  await openStory(page, "app-colorhunting--full-board");
+  const startLeft = (await getSlotFrame(page, 0).boundingBox())?.x ?? Number.NaN;
+  const endLeft = (await getSlotFrame(page, 1).boundingBox())?.x ?? Number.NaN;
+  await slowDownMotion(page);
+
+  const frames = await recordFrames(
+    page,
+    '.ds-image-board-reorder-slot:has(img[alt="Sample image 1"])',
+    async () => {
+      await page.evaluate(async () => {
+        document.querySelector<HTMLElement>('[aria-label="Move image in slot 1 forward"]')?.click();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        document
+          .querySelector<HTMLElement>('[aria-label="Move image in slot 2 backward"]')
+          ?.click();
+      });
+    },
+  );
+  const progress = frames.flatMap((frame) =>
+    frame.elements.map((el) => (el.left - startLeft) / (endLeft - startLeft)),
+  );
+
+  expect(Math.max(...progress)).toBeGreaterThan(0.1);
+  expect(Math.max(...progress)).toBeLessThan(0.95);
+  expect(progress.at(-1)).toBeLessThan(0.1);
+});
+
+test.describe("모션 줄이기 설정", () => {
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
+
+  test("카드와 팝업은 중간 모습 없이 바로 바뀐다", async ({ page }) => {
+    await openStory(page, "pages-colorselectionpage--navy");
+
+    const cardFrames = await recordFrames(page, ".color-selection-card-motion", async () => {
+      await page.getByRole("button", { name: "Reset" }).click();
+    });
+    const popupFrames = await recordFrames(page, ".ds-dialog-backdrop", async () => {
+      await page.getByRole("button", { name: "컬러헌팅 정보 열기" }).click();
+    });
+
+    expect(cardFrames.at(-1)?.elements[0].text).toBe("BLUE");
+    expect(popupFrames.at(-1)?.elements).toHaveLength(1);
+    for (const { elements } of [...cardFrames, ...popupFrames]) {
+      expect(elements.every((element) => element.opacity === 1)).toBe(true);
+    }
+  });
+
+  test("이미지는 미끄러지지 않고 바로 이동한다", async ({ page }) => {
+    await openStory(page, "app-colorhunting--full-board");
+    const target = await getCenter(getSlotFrame(page, 8));
+
+    await page.getByRole("button", { name: "Move image in slot 1 forward" }).focus();
+    const slotFrames = await recordFrames(
+      page,
+      '.ds-image-board-reorder-slot:has(img[alt="Sample image 1"])',
+      async () => {
+        await page.keyboard.press("Enter");
+      },
+    );
+    await pickUpImage(page, 0);
+    const overlayFrames = await recordFrames(page, ".ds-image-board-drag-overlay", async () => {
+      await page.mouse.move(target.x, target.y);
+    });
+    await page.mouse.up();
+
+    expect(countPositions(slotFrames)).toBeLessThanOrEqual(2);
+    expect(countPositions(overlayFrames)).toBeLessThanOrEqual(2);
+  });
+});
+
+/** Plays motion at a fifth of its speed so that tests can interrupt it reliably. */
+async function slowDownMotion(page: Page) {
+  const session = await page.context().newCDPSession(page);
+
+  await session.send("Animation.enable");
+  await session.send("Animation.setPlaybackRate", { playbackRate: 0.2 });
+}
+
+function countPositions(frames: readonly Frame[]): number {
+  return new Set(frames.flatMap((frame) => frame.elements.map((el) => Math.round(el.left)))).size;
+}
 
 /** Records matching elements on every animation frame around an action until motion ends. */
 async function recordFrames(

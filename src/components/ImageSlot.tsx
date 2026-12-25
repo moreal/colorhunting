@@ -1,8 +1,6 @@
 import { createUniqueId, Show } from "solid-js";
 import type { Image } from "../domain/appState";
 import { BOARD_IMAGE_FILE_ACCEPT } from "../domain/boardImages";
-import { animateElement } from "../motion/animateElement";
-import { createPresence } from "../motion/createPresence";
 
 export type ImageSlotProps = {
   accept?: string;
@@ -13,31 +11,9 @@ export type ImageSlotProps = {
   slotIndex: number;
 };
 
-const CONTENT_VISIBLE = { opacity: "1", transform: "none" };
-const CONTENT_ENTERING = { opacity: "0.86", transform: "scale(0.98)" };
-const CONTENT_HIDDEN = { opacity: "0", transform: "scale(0.98)" };
-
 export function ImageSlot(props: ImageSlotProps) {
-  let contentElement: HTMLDivElement | undefined;
   const inputId = createUniqueId();
   const slotNumber = () => props.slotIndex + 1;
-  const shownImage = createPresence(() => props.image, {
-    enter: (isReturning) => {
-      if (contentElement !== undefined) {
-        void animateElement(contentElement, {
-          from: isReturning ? undefined : CONTENT_ENTERING,
-          to: CONTENT_VISIBLE,
-        });
-      }
-    },
-    exit: () => contentElement && animateElement(contentElement, { to: CONTENT_HIDDEN }),
-    getKey: (image) => image !== null,
-    skipInitialEnter: true,
-  });
-
-  function setContentElement(element: HTMLDivElement) {
-    contentElement = element;
-  }
 
   function handleFileChange(event: Event & { currentTarget: HTMLInputElement }) {
     const file = event.currentTarget.files?.[0];
@@ -62,9 +38,9 @@ export function ImageSlot(props: ImageSlotProps) {
       style={{ opacity: props.disabled ? 0.64 : 1 }}
     >
       <Show
-        when={shownImage()}
+        when={props.image}
         fallback={
-          <div class="ds-image-slot-content" ref={setContentElement}>
+          <div class="ds-image-slot-content">
             <input
               accept={props.accept ?? BOARD_IMAGE_FILE_ACCEPT}
               aria-label={`Upload image to slot ${slotNumber()}`}
@@ -84,7 +60,7 @@ export function ImageSlot(props: ImageSlotProps) {
         }
       >
         {(image) => (
-          <div class="ds-image-slot-content" ref={setContentElement}>
+          <div class="ds-image-slot-content">
             <img
               alt={image().altText}
               class="ds-image-slot-media"

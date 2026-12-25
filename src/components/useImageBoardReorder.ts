@@ -100,7 +100,8 @@ export function useImageBoardReorder(
     !options.disabled;
   const canReorder = () => options.onReorderImages !== undefined && !options.disabled;
   const canDragImages = () => canReorder() || canRemoveImages();
-  const renderedSlots = () => (dragState() === null ? slots() : previewSlots());
+  const isReordering = createMemo(() => dragState() !== null);
+  const renderedSlots = createMemo(() => (isReordering() ? previewSlots() : slots()));
   const dragPhase = createMemo(() => dragState()?.phase);
   const draggedImageId = createMemo(() => dragState()?.imageId);
   const activeInput = createMemo(() =>

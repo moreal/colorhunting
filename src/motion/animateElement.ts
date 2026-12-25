@@ -1,5 +1,5 @@
+// Matches --ds-motion-normal and --ds-motion-easing, which time the related CSS transitions.
 export const MOTION_DURATION_MS = 180;
-
 const MOTION_EASING = "cubic-bezier(0.2, 0, 0, 1)";
 
 export type MotionStyle = {

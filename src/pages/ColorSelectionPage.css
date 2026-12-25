@@ -86,9 +86,3 @@
   font-size: 13px;
   line-height: 1.4;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .color-selection-card-motion {
-    transition-duration: 0ms;
-  }
-}

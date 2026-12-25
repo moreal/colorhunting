@@ -1,9 +1,10 @@
-import { createEffect, Show, type Element } from "solid-js";
+import { createEffect, createMemo, Show, type Element } from "solid-js";
 import { animateElement } from "../motion/animateElement";
 import { createPresence } from "../motion/createPresence";
 import { CloseButton } from "./CloseButton";
 
 export type InfoPopupProps = {
+  /** Stays live while the popup fades out, so callers must not clear it when closing. */
   children: Element;
   class?: string;
   closeLabel?: string;
@@ -48,37 +49,37 @@ export function InfoPopup(props: InfoPopupProps) {
     getKey: (open) => open,
   });
 
-  createEffect(
-    () => props.open && isShown(),
-    (isOpen) => {
-      if (!isOpen) {
+  // Effects rerun even for equal values. The memo keeps unrelated updates from moving focus.
+  const isActive = createMemo(() => props.open && isShown());
+
+  createEffect(isActive, (isOpen) => {
+    if (!isOpen) {
+      return;
+    }
+
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    closeButtonElement?.focus();
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        props.onClose();
         return;
       }
 
-      const previousFocus =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-
-      closeButtonElement?.focus();
-
-      function handleKeyDown(event: KeyboardEvent) {
-        if (event.key === "Escape") {
-          props.onClose();
-          return;
-        }
-
-        if (event.key === "Tab") {
-          trapDialogFocus(event, dialogElement);
-        }
+      if (event.key === "Tab") {
+        trapDialogFocus(event, dialogElement);
       }
+    }
 
-      document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("keydown", handleKeyDown);
 
-      return () => {
-        document.removeEventListener("keydown", handleKeyDown);
-        previousFocus?.focus();
-      };
-    },
-  );
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      previousFocus?.focus();
+    };
+  });
 
   return (
     <Show when={isShown()}>

@@ -1,4 +1,4 @@
-import { createEffect, type Accessor } from "solid-js";
+import { createEffect, createMemo, type Accessor } from "solid-js";
 
 export const APP_BROWSER_CHROME_BACKGROUND_PROPERTY = "--app-browser-chrome-background";
 export const DEFAULT_BROWSER_CHROME_COLOR = "#242526";
@@ -6,7 +6,7 @@ export const DEFAULT_BROWSER_CHROME_COLOR = "#242526";
 const THEME_COLOR_META_SELECTOR = 'meta[name="theme-color"]';
 
 export function useBrowserChromeTheme(getColor: Accessor<string | null>) {
-  createEffect(getColor, (color) => {
+  createEffect(createMemo(getColor), (color) => {
     if (color === null) {
       return;
     }

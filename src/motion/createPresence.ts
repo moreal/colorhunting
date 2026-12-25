@@ -10,8 +10,6 @@ export type PresenceOptions<T> = {
   exit: () => Promise<boolean> | undefined;
   /** Values with the same key replace each other in place, without motion. */
   getKey: (value: T) => unknown;
-  /** Shows the first value without motion. */
-  skipInitialEnter?: boolean;
 };
 
 /** Follows a value, but keeps showing the previous one until its exit motion has finished. */
@@ -62,13 +60,9 @@ export function createPresence<T>(source: Accessor<T>, options: PresenceOptions<
     });
   });
 
-  createEffect(
-    enteredKey,
-    () => {
-      options.enter(false);
-    },
-    { defer: options.skipInitialEnter },
-  );
+  createEffect(enteredKey, () => {
+    options.enter(false);
+  });
 
   return () => shown().value;
 }
