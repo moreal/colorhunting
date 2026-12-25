@@ -33,6 +33,14 @@ run = "yarn storybook:build"
 description = "Run tests"
 run = "yarn test"
 
+[tasks.test-visual]
+description = "Compare Storybook stories and interactions with visual baselines"
+run = "yarn test:visual"
+
+[tasks.test-visual-update]
+description = "Update visual baselines after an intended design change"
+run = "yarn test:visual:update"
+
 [tasks.lint]
 description = "Run lint checks"
 run = "yarn lint"
