@@ -1,25 +1,24 @@
-import type { CSSProperties } from "react";
 import type { Color } from "../domain/appState";
-import { classNames } from "./classNames";
 
 export type ColorCardProps = {
-  className?: string;
+  class?: string;
   color: Color;
   title?: string;
 };
 
-export function ColorCard({ className, color, title = "Theme color" }: ColorCardProps) {
-  const cardStyle: CSSProperties & Record<"--ds-color-card-color", string> = {
-    "--ds-color-card-color": color.hex,
-  };
+export function ColorCard(props: ColorCardProps) {
+  const title = () => props.title ?? "Theme color";
 
   return (
-    <div className={classNames("ds-color-card-root", className)} style={cardStyle}>
-      <span aria-hidden="true" className="ds-color-card-glow" />
-      <article aria-label={`${title} ${color.hex}`} className="ds-color-card">
-        <div aria-hidden="true" className="ds-color-card-preview" />
-        <div className="ds-color-card-body">
-          <p className="ds-color-card-title">{title}</p>
+    <div
+      class={["ds-color-card-root", props.class]}
+      style={{ "--ds-color-card-color": props.color.hex }}
+    >
+      <span aria-hidden="true" class="ds-color-card-glow" />
+      <article aria-label={`${title()} ${props.color.hex}`} class="ds-color-card">
+        <div aria-hidden="true" class="ds-color-card-preview" />
+        <div class="ds-color-card-body">
+          <p class="ds-color-card-title">{title()}</p>
         </div>
       </article>
     </div>

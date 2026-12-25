@@ -1,4 +1,4 @@
-import type { StorybookConfig } from "@storybook/react-vite";
+import type { StorybookConfig } from "storybook-solidjs-vite";
 
 const config: StorybookConfig = {
   addons: [],
@@ -6,7 +6,7 @@ const config: StorybookConfig = {
     autodocs: "tag",
   },
   framework: {
-    name: "@storybook/react-vite",
+    name: "storybook-solidjs-vite",
     options: {},
   },
   stories: ["../src/**/*.stories.@(ts|tsx)"],

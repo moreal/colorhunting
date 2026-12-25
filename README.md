@@ -1,7 +1,7 @@
 컬러헌팅
 ========
 
-Vite, TypeScript, SolidJS 기반의 컬러 팔레트 실험용 웹 프론트엔드입니다.
+Vite, TypeScript, SolidJS 2 기반의 컬러 팔레트 실험용 웹 프론트엔드입니다.
 
 
 개발 환경
@@ -39,6 +39,19 @@ mise run format
 mise run format-check
 mise run lint
 ~~~~
+
+Visual regression 테스트는 Storybook 스토리와 주요 상호작용의 화면을 `visual/baselines`의
+기준 이미지와 비교합니다. Storybook을 먼저 빌드한 뒤 Playwright Chromium에서 실행합니다.
+
+~~~~ bash
+mise exec -- yarn playwright install chromium
+mise run test-visual
+~~~~
+
+의도한 디자인 변경이라면 `mise run test-visual-update`로 기준 이미지를 갱신하고 함께 커밋합니다.
+기준 이미지는 Linux Chromium에서 만들었습니다. 다른 운영체제에서는 플랫폼별 이미지가 따로 필요합니다.
+웹 폰트는 네트워크 대신 npm 패키지에서 불러오며, npm에 없는 NeoDunggeunmo Pro는
+NeoDunggeunmo로 대신합니다.
 
 Android WebView 수동 저장 fallback은 adb와 Maestro로 로컬 에뮬레이터에서 확인할 수 있습니다.
 Android Studio에서 에뮬레이터를 먼저 실행한 뒤 다음 명령을 사용합니다.

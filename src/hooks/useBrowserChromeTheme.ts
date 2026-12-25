@@ -1,12 +1,12 @@
-import { useLayoutEffect } from "react";
+import { createEffect, createMemo, type Accessor } from "solid-js";
 
 export const APP_BROWSER_CHROME_BACKGROUND_PROPERTY = "--app-browser-chrome-background";
 export const DEFAULT_BROWSER_CHROME_COLOR = "#242526";
 
 const THEME_COLOR_META_SELECTOR = 'meta[name="theme-color"]';
 
-export function useBrowserChromeTheme(color: string | null) {
-  useLayoutEffect(() => {
+export function useBrowserChromeTheme(getColor: Accessor<string | null>) {
+  createEffect(createMemo(getColor), (color) => {
     if (color === null) {
       return;
     }
@@ -42,7 +42,7 @@ export function useBrowserChromeTheme(color: string | null) {
         );
       }
     };
-  }, [color]);
+  });
 }
 
 function getThemeColorMeta(): { created: boolean; meta: HTMLMetaElement } {

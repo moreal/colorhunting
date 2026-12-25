@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ReactNode } from "react";
+import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import type { Element } from "solid-js";
 import { BottomActionBar } from "./BottomActionBar";
 import { CloseButton } from "./CloseButton";
 import { ConfirmButton } from "./ConfirmButton";
@@ -80,20 +80,20 @@ export const RemovePressed: Story = {
   render: () => <RemoveButton pressed />,
 };
 
-function StoryButtonExample({ children, label }: { children: ReactNode; label: string }) {
+function StoryButtonExample(props: { children: Element; label: string }) {
   return (
-    <div style={{ display: "grid", gap: "16px", justifyItems: "start" }}>
+    <div style={{ display: "grid", gap: "16px", "justify-items": "start" }}>
       <span
         style={{
           color: "#d7b9ff",
-          fontFamily: "var(--ds-font-family-display)",
-          fontSize: "18px",
-          lineHeight: 1,
+          "font-family": "var(--ds-font-family-display)",
+          "font-size": "18px",
+          "line-height": 1,
         }}
       >
-        ◆ {label}
+        ◆ {props.label}
       </span>
-      {children}
+      {props.children}
     </div>
   );
 }

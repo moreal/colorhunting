@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { createColor, createEmptyBoard, type ColorDeterminedAppState } from "../domain/appState";
 import { designTokens } from "../designSystem/tokens";
 import { ImageBoardPage } from "./ImageBoardPage";

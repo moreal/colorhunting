@@ -1,27 +1,25 @@
-import { forwardRef, type ButtonHTMLAttributes } from "react";
-import { classNames } from "./classNames";
+import type { JSX } from "@solidjs/web";
+import { omit } from "solid-js";
 import closeIconUrl from "../close.svg";
 
 export type CloseButtonProps = Omit<
-  ButtonHTMLAttributes<HTMLButtonElement>,
+  JSX.ButtonHTMLAttributes<HTMLButtonElement>,
   "children" | "type"
 > & {
   label?: string;
 };
 
-export const CloseButton = forwardRef<HTMLButtonElement, CloseButtonProps>(function CloseButton(
-  { className, label = "Close", ...buttonProps },
-  ref,
-) {
+export function CloseButton(props: CloseButtonProps) {
+  const buttonProps = omit(props, "class", "label");
+
   return (
     <button
-      aria-label={label}
-      className={classNames("ds-icon-button ds-close-button", className)}
-      ref={ref}
+      aria-label={props.label ?? "Close"}
+      class={["ds-icon-button ds-close-button", props.class]}
       type="button"
       {...buttonProps}
     >
-      <img alt="" aria-hidden="true" className="ds-icon-button-image" src={closeIconUrl} />
+      <img alt="" aria-hidden="true" class="ds-icon-button-image" src={closeIconUrl} />
     </button>
   );
-});
+}

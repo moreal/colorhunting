@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { Logo } from "./Logo";
 import { PageLogo } from "./PageLogo";
 

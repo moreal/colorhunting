@@ -1,11 +1,7 @@
-import type { CSSProperties } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import type { JSX } from "@solidjs/web";
+import { Show } from "solid-js";
 import type { ColorDeterminedAppState } from "../domain/appState";
-import {
-  pickRandomColorOption,
-  type ColorSelectionOption,
-  type PickColorOption,
-} from "../domain/colorSelection";
+import type { ColorSelectionOption, PickColorOption } from "../domain/colorSelection";
 import { ColorCard, ConfirmButton, InfoButton, PageLogo, ResetButton } from "../components";
 import { designTokens } from "../designSystem/tokens";
 import { useColorSelectionController } from "../hooks/useColorSelectionController";
@@ -13,6 +9,8 @@ import {
   DEFAULT_BROWSER_CHROME_COLOR,
   useBrowserChromeTheme,
 } from "../hooks/useBrowserChromeTheme";
+import { animateElement } from "../motion/animateElement";
+import { createPresence } from "../motion/createPresence";
 import { ColorHuntingInfoPopup } from "./ColorHuntingInfoPopup";
 import "../designSystem/styles.css";
 import "./ColorSelectionPage.css";
@@ -31,101 +29,102 @@ export type ColorSelectionPageProps = {
   saveConfirmedState?: (state: ColorDeterminedAppState) => Promise<void> | void;
 };
 
-export function ColorSelectionPage({
-  initialColor,
-  onColorConfirmed,
-  pickColorOption = pickRandomColorOption,
-  saveConfirmedState,
-}: ColorSelectionPageProps) {
-  const shouldReduceMotion = useReducedMotion();
-  const {
-    closeInfo,
-    confirmButtonStyle,
-    confirmColor,
-    isConfirming,
-    isInfoOpen,
-    openInfo,
-    resetColor,
-    saveError,
-    selectedColor,
-  } = useColorSelectionController({
-    initialColor,
-    onColorConfirmed,
-    pickColorOption,
-    saveConfirmedState,
-  });
-  useBrowserChromeTheme(DEFAULT_BROWSER_CHROME_COLOR);
+const CARD_FLIP_DURATION_MS = designTokens.component.colorSelection.cardFlipDurationSeconds * 1000;
+const CARD_VISIBLE = { opacity: "1", transform: "rotateY(0deg)" };
+const CARD_ENTERING = { opacity: "0", transform: "rotateY(90deg)" };
+const CARD_HIDDEN = { opacity: "0", transform: "rotateY(-90deg)" };
+
+export function ColorSelectionPage(props: ColorSelectionPageProps) {
+  const controller = useColorSelectionController(props);
+  const selectedHex = () => controller.selectedColor().color.hex;
+
+  useBrowserChromeTheme(() => DEFAULT_BROWSER_CHROME_COLOR);
 
   return (
     <main
       aria-labelledby="color-selection-title"
-      className="ds-mobile-app-page color-selection-page"
+      class="ds-mobile-app-page color-selection-page"
       style={COLOR_SELECTION_PAGE_STYLE}
     >
-      <section className="ds-mobile-app-frame color-selection-panel">
-        <header className="color-selection-header">
-          <PageLogo className="color-selection-logo" inert />
+      <section class="ds-mobile-app-frame color-selection-panel">
+        <header class="color-selection-header">
+          <PageLogo class="color-selection-logo" inert />
           <InfoButton
-            className="color-selection-info-button"
+            class="color-selection-info-button"
             label="컬러헌팅 정보 열기"
-            onClick={openInfo}
+            onClick={controller.openInfo}
           />
         </header>
 
-        <div className="color-selection-content">
-          <h1 className="ds-visually-hidden" id="color-selection-title">
+        <div class="color-selection-content">
+          <h1 class="ds-visually-hidden" id="color-selection-title">
             Colorhunting color selection
           </h1>
-          <p className="color-selection-copy">
+          <p class="color-selection-copy">
             오늘의 컬러를 발견하고
             <br />
             사진으로 기록해보세요!
           </p>
 
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={selectedColor.color.hex}
-              animate={{ opacity: 1, rotateY: 0 }}
-              className="color-selection-card-motion"
-              exit={{ opacity: 0, rotateY: shouldReduceMotion ? 0 : -90 }}
-              initial={{ opacity: 0, rotateY: shouldReduceMotion ? 0 : 90 }}
-              transition={{
-                duration: shouldReduceMotion
-                  ? 0
-                  : designTokens.component.colorSelection.cardFlipDurationSeconds,
-                ease: [0.2, 0, 0, 1],
-              }}
-            >
-              <ColorCard color={selectedColor.color} title={selectedColor.label} />
-            </motion.div>
-          </AnimatePresence>
+          <FlippingColorCard option={controller.selectedColor()} />
 
-          <div className="color-selection-actions">
-            <ResetButton disabled={isConfirming} label="Reset" onClick={resetColor} />
+          <div class="color-selection-actions">
+            <ResetButton
+              disabled={controller.isConfirming()}
+              label="Reset"
+              onClick={controller.resetColor}
+            />
             <ConfirmButton
-              className="color-selection-confirm"
-              color={selectedColor.color.hex}
-              disabled={isConfirming}
-              label={isConfirming ? "Saving" : "Confirm"}
-              onClick={() => void confirmColor()}
-              style={confirmButtonStyle}
+              class="color-selection-confirm"
+              color={selectedHex()}
+              disabled={controller.isConfirming()}
+              label={controller.isConfirming() ? "Saving" : "Confirm"}
+              onClick={() => void controller.confirmColor()}
+              style={{ color: controller.confirmTextColor() }}
             />
           </div>
 
-          {saveError ? (
-            <p className="color-selection-error" role="alert">
-              {saveError}
-            </p>
-          ) : null}
+          <Show when={controller.saveError()}>
+            {(saveError) => (
+              <p class="color-selection-error" role="alert">
+                {saveError()}
+              </p>
+            )}
+          </Show>
         </div>
       </section>
 
-      <ColorHuntingInfoPopup onClose={closeInfo} open={isInfoOpen} />
+      <ColorHuntingInfoPopup onClose={controller.closeInfo} open={controller.isInfoOpen()} />
     </main>
   );
 }
 
-type ColorSelectionPageStyle = CSSProperties & {
+function FlippingColorCard(props: { option: ColorSelectionOption }) {
+  let cardElement: HTMLDivElement | undefined;
+  const shownOption = createPresence(() => props.option, {
+    enter: (isReturning) => {
+      if (cardElement !== undefined) {
+        void animateElement(cardElement, {
+          durationMs: CARD_FLIP_DURATION_MS,
+          from: isReturning ? undefined : CARD_ENTERING,
+          to: CARD_VISIBLE,
+        });
+      }
+    },
+    exit: () =>
+      cardElement &&
+      animateElement(cardElement, { durationMs: CARD_FLIP_DURATION_MS, to: CARD_HIDDEN }),
+    getKey: (option) => option.color.hex,
+  });
+
+  return (
+    <div class="color-selection-card-motion" ref={(element) => (cardElement = element)}>
+      <ColorCard color={shownOption().color} title={shownOption().label} />
+    </div>
+  );
+}
+
+type ColorSelectionPageStyle = JSX.CSSProperties & {
   "--color-selection-action-gap": string;
   "--color-selection-content-gap": string;
   "--color-selection-content-top-gap": string;

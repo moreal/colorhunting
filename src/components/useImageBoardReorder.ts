@@ -1,13 +1,6 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-  type TouchEvent as ReactTouchEvent,
-} from "react";
+import { createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import { BOARD_SLOT_COUNT, moveBoardSlot, type BoardSlot, type Image } from "../domain/appState";
+import { MOTION_DURATION_MS, prefersReducedMotion } from "../motion/animateElement";
 
 export type ReorderImages = (
   fromIndex: number,
@@ -24,13 +17,12 @@ export type ImageBoardRemoveDropTargetRect = Pick<
 >;
 
 type UseImageBoardReorderOptions = {
-  disabled: boolean;
+  disabled?: boolean;
   getRemoveDropTargetRect?: () => ImageBoardRemoveDropTargetRect | null;
   images: readonly BoardSlot[];
   onDragStatusChange?: (status: ImageBoardDragStatus) => void;
   onRemoveImage?: RemoveImage;
   onReorderImages?: ReorderImages;
-  shouldReduceMotion: boolean | null;
 };
 
 type Point = {
@@ -86,619 +78,542 @@ type TouchCollection = {
 
 const LONG_PRESS_REORDER_DELAY_MS = 260;
 const POINTER_MOVE_CANCEL_DISTANCE = 14;
-const REORDER_SETTLE_DURATION_MS = 180;
 
-export function useImageBoardReorder({
-  disabled,
-  getRemoveDropTargetRect,
-  images,
-  onDragStatusChange,
-  onRemoveImage,
-  onReorderImages,
-  shouldReduceMotion,
-}: UseImageBoardReorderOptions) {
-  const slots = useMemo(() => createBoardSlots(images), [images]);
-  const boardSlotsRef = useRef<BoardSlot[]>(slots);
-  const boardElementRef = useRef<HTMLDivElement | null>(null);
-  const dragStatusRef = useRef<ImageBoardDragStatus>({
-    active: false,
-    overRemoveTarget: false,
+export const BOARD_SLOT_SELECTOR = ".ds-image-board-reorder-slot[data-slot-index]";
+
+type SlotEvent<E extends UIEvent> = E & { currentTarget: HTMLDivElement };
+
+export function useImageBoardReorder(
+  options: UseImageBoardReorderOptions,
+  getBoardElement: () => HTMLDivElement | undefined,
+) {
+  // Pointer events can arrive before signals settle, so gestures read this value directly.
+  let currentDrag: DragState | null = null;
+  let pressCandidate: PressCandidate | null = null;
+  let returnTimerId: number | null = null;
+  const slots = createMemo(() => createBoardSlots(options.images));
+  const [dragState, setDragState] = createSignal<DragState | null>(null);
+  const [previewSlots, setPreviewSlots] = createSignal<BoardSlot[]>([]);
+  const canRemoveImages = () =>
+    options.onRemoveImage !== undefined &&
+    options.getRemoveDropTargetRect !== undefined &&
+    !options.disabled;
+  const canReorder = () => options.onReorderImages !== undefined && !options.disabled;
+  const canDragImages = () => canReorder() || canRemoveImages();
+  const isReordering = createMemo(() => dragState() !== null);
+  const renderedSlots = createMemo(() => (isReordering() ? previewSlots() : slots()));
+  const dragPhase = createMemo(() => dragState()?.phase);
+  const draggedImageId = createMemo(() => dragState()?.imageId);
+  const activeInput = createMemo(() =>
+    dragPhase() === "dragging" ? dragState()?.input : undefined,
+  );
+  const dragOverlay = createMemo(() => {
+    const state = dragState();
+
+    return state === null ? null : createDragOverlay(state);
   });
-  const dragStateRef = useRef<DragState | null>(null);
-  const pressCandidateRef = useRef<PressCandidate | null>(null);
-  const returnTimerRef = useRef<number | null>(null);
-  const [dragState, setDragState] = useState<DragState | null>(null);
-  const [previewSlots, setPreviewSlots] = useState<BoardSlot[]>(() => slots);
-  const setNextDragState = useCallback((nextState: DragState | null) => {
-    dragStateRef.current = nextState;
+
+  function setNextDragState(nextState: DragState | null) {
+    const previousStatus = getDragStatus(currentDrag);
+    const nextStatus = getDragStatus(nextState);
+
+    currentDrag = nextState;
     setDragState(nextState);
-  }, []);
-  const canRemoveImages =
-    onRemoveImage !== undefined && getRemoveDropTargetRect !== undefined && !disabled;
-  const canReorder = onReorderImages !== undefined && !disabled;
-  const canDragImages = canReorder || canRemoveImages;
-  const renderedSlots = dragState === null ? slots : previewSlots;
-  const reorderTransition = {
-    duration: shouldReduceMotion ? 0 : 0.18,
-    ease: [0.2, 0, 0, 1] as const,
-  };
-  const dragOverlay = dragState === null ? null : createDragOverlay(dragState);
-
-  useEffect(() => {
-    boardSlotsRef.current = slots;
-
-    if (dragStateRef.current === null) {
-      setPreviewSlots(slots);
-    }
-  }, [slots]);
-
-  useEffect(() => {
-    dragStateRef.current = dragState;
-  }, [dragState]);
-
-  useEffect(() => {
-    const isDragging = dragState?.phase === "dragging";
-    const nextStatus = {
-      active: isDragging,
-      overRemoveTarget: isDragging && dragState !== null ? dragState.isOverRemoveTarget : false,
-    };
-    const previousStatus = dragStatusRef.current;
 
     if (
-      previousStatus.active === nextStatus.active &&
-      previousStatus.overRemoveTarget === nextStatus.overRemoveTarget
+      previousStatus.active !== nextStatus.active ||
+      previousStatus.overRemoveTarget !== nextStatus.overRemoveTarget
     ) {
-      return;
+      options.onDragStatusChange?.(nextStatus);
     }
+  }
 
-    dragStatusRef.current = nextStatus;
-    onDragStatusChange?.(nextStatus);
-  }, [dragState, onDragStatusChange]);
+  onSettled(() => () => {
+    clearPressCandidate();
+    clearReturnTimer();
+  });
 
-  useEffect(() => {
-    return () => {
-      clearPressCandidate(pressCandidateRef);
-      clearReturnTimer(returnTimerRef);
-    };
-  }, []);
+  function clearDragAfterSettle() {
+    clearReturnTimer();
 
-  const clearDragAfterSettle = useCallback(() => {
-    clearReturnTimer(returnTimerRef);
-
-    returnTimerRef.current = window.setTimeout(
+    returnTimerId = window.setTimeout(
       () => {
         setNextDragState(null);
       },
-      shouldReduceMotion ? 0 : REORDER_SETTLE_DURATION_MS,
+      prefersReducedMotion() ? 0 : MOTION_DURATION_MS,
     );
-  }, [setNextDragState, shouldReduceMotion]);
+  }
 
-  const returnDragToOrigin = useCallback(
-    (state: DragState) => {
-      const originRect = state.slotRects[state.originIndex];
+  function returnDragToOrigin(state: DragState) {
+    const originRect = state.slotRects[state.originIndex];
 
-      if (originRect === undefined) {
-        setNextDragState(null);
-        return;
-      }
+    if (originRect === undefined) {
+      setNextDragState(null);
+      return;
+    }
 
-      setPreviewSlots(boardSlotsRef.current);
+    setPreviewSlots(slots());
+    setNextDragState({
+      ...state,
+      dropIndex: state.originIndex,
+      isOverRemoveTarget: false,
+      phase: "returning",
+      pointer: getPointForSlot(originRect, state.pointerOffset),
+    });
+    clearDragAfterSettle();
+  }
+
+  function moveActiveDrag(input: DragInput, pointerId: number, point: Point) {
+    const state = currentDrag;
+
+    if (
+      state === null ||
+      state.input !== input ||
+      state.pointerId !== pointerId ||
+      state.phase !== "dragging"
+    ) {
+      return false;
+    }
+
+    if (canRemoveImages() && isPointInRemoveDropTarget(point, options.getRemoveDropTargetRect)) {
+      setPreviewSlots(slots());
       setNextDragState({
         ...state,
-        dropIndex: state.originIndex,
-        isOverRemoveTarget: false,
-        phase: "returning",
-        pointer: getPointForSlot(originRect, state.pointerOffset),
+        dropIndex: null,
+        isOverRemoveTarget: true,
+        pointer: point,
       });
-      clearDragAfterSettle();
-    },
-    [clearDragAfterSettle, setNextDragState],
-  );
+      return true;
+    }
 
-  const moveActiveDrag = useCallback(
-    (input: DragInput, pointerId: number, point: Point) => {
-      const state = dragStateRef.current;
-
-      if (
-        state === null ||
-        state.input !== input ||
-        state.pointerId !== pointerId ||
-        state.phase !== "dragging"
-      ) {
-        return false;
-      }
-
-      if (canRemoveImages && isPointInRemoveDropTarget(point, getRemoveDropTargetRect)) {
-        setPreviewSlots(boardSlotsRef.current);
-        setNextDragState({
-          ...state,
-          dropIndex: null,
-          isOverRemoveTarget: true,
-          pointer: point,
-        });
-        return true;
-      }
-
-      if (!canReorder) {
-        setPreviewSlots(boardSlotsRef.current);
-        setNextDragState({
-          ...state,
-          dropIndex: null,
-          isOverRemoveTarget: false,
-          pointer: point,
-        });
-        return true;
-      }
-
-      const dropIndex = getSlotIndexAtPoint(point, state.slotRects);
-
-      if (dropIndex === null) {
-        setPreviewSlots(boardSlotsRef.current);
-        setNextDragState({ ...state, dropIndex, isOverRemoveTarget: false, pointer: point });
-        return true;
-      }
-
-      if (dropIndex === state.dropIndex && !state.isOverRemoveTarget) {
-        setNextDragState({ ...state, pointer: point });
-        return true;
-      }
-
-      const nextSlots = moveBoardSlot(boardSlotsRef.current, state.originIndex, dropIndex);
-
-      if (nextSlots === null) {
-        setPreviewSlots(boardSlotsRef.current);
-        setNextDragState({
-          ...state,
-          dropIndex: null,
-          isOverRemoveTarget: false,
-          pointer: point,
-        });
-        return true;
-      }
-
-      setPreviewSlots(nextSlots);
+    if (!canReorder()) {
+      setPreviewSlots(slots());
       setNextDragState({
         ...state,
-        dropIndex,
+        dropIndex: null,
         isOverRemoveTarget: false,
         pointer: point,
       });
       return true;
-    },
-    [canRemoveImages, canReorder, getRemoveDropTargetRect, setNextDragState],
-  );
+    }
 
-  const finishActiveDrag = useCallback(
-    (input: DragInput, pointerId: number, point: Point) => {
-      const state = dragStateRef.current;
+    const dropIndex = getSlotIndexAtPoint(point, state.slotRects);
 
-      if (
-        state === null ||
-        state.input !== input ||
-        state.pointerId !== pointerId ||
-        state.phase !== "dragging"
-      ) {
-        return false;
-      }
+    if (dropIndex === null) {
+      setPreviewSlots(slots());
+      setNextDragState({ ...state, dropIndex, isOverRemoveTarget: false, pointer: point });
+      return true;
+    }
 
-      if (canRemoveImages && isPointInRemoveDropTarget(point, getRemoveDropTargetRect)) {
-        setPreviewSlots(boardSlotsRef.current);
-        setNextDragState({
-          ...state,
-          dropIndex: null,
-          isOverRemoveTarget: true,
-          phase: "settling",
-          pointer: point,
-        });
+    if (dropIndex === state.dropIndex && !state.isOverRemoveTarget) {
+      setNextDragState({ ...state, pointer: point });
+      return true;
+    }
 
-        void commitRemove(state, onRemoveImage, returnDragToOrigin, clearDragAfterSettle);
-        return true;
-      }
+    const nextSlots = moveBoardSlot(slots(), state.originIndex, dropIndex);
 
-      if (!canReorder) {
-        returnDragToOrigin(state);
-        return true;
-      }
-
-      if (state.dropIndex === null || state.dropIndex === state.originIndex) {
-        returnDragToOrigin(state);
-        return true;
-      }
-
-      const targetRect = state.slotRects[state.dropIndex];
-
-      if (targetRect === undefined) {
-        returnDragToOrigin(state);
-        return true;
-      }
-
+    if (nextSlots === null) {
+      setPreviewSlots(slots());
       setNextDragState({
         ...state,
+        dropIndex: null,
+        isOverRemoveTarget: false,
+        pointer: point,
+      });
+      return true;
+    }
+
+    setPreviewSlots(nextSlots);
+    setNextDragState({
+      ...state,
+      dropIndex,
+      isOverRemoveTarget: false,
+      pointer: point,
+    });
+    return true;
+  }
+
+  function finishActiveDrag(input: DragInput, pointerId: number, point: Point) {
+    const state = currentDrag;
+
+    if (
+      state === null ||
+      state.input !== input ||
+      state.pointerId !== pointerId ||
+      state.phase !== "dragging"
+    ) {
+      return false;
+    }
+
+    if (canRemoveImages() && isPointInRemoveDropTarget(point, options.getRemoveDropTargetRect)) {
+      setPreviewSlots(slots());
+      setNextDragState({
+        ...state,
+        dropIndex: null,
+        isOverRemoveTarget: true,
         phase: "settling",
-        pointer: getPointForSlot(targetRect, state.pointerOffset),
+        pointer: point,
       });
 
-      void commitReorder(state, onReorderImages, returnDragToOrigin, clearDragAfterSettle);
+      void commitRemove(state, options.onRemoveImage, returnDragToOrigin, clearDragAfterSettle);
       return true;
-    },
-    [
-      canRemoveImages,
-      canReorder,
-      clearDragAfterSettle,
-      getRemoveDropTargetRect,
-      onRemoveImage,
-      onReorderImages,
-      returnDragToOrigin,
-      setNextDragState,
-    ],
-  );
+    }
 
-  const cancelActiveDrag = useCallback(
-    (input: DragInput, pointerId: number) => {
-      const state = dragStateRef.current;
-
-      if (
-        state === null ||
-        state.input !== input ||
-        state.pointerId !== pointerId ||
-        state.phase !== "dragging"
-      ) {
-        return false;
-      }
-
+    if (!canReorder()) {
       returnDragToOrigin(state);
       return true;
-    },
-    [returnDragToOrigin],
-  );
+    }
 
-  const beginDrag = useCallback(
-    (slotIndex: number, input: DragInput, pointerId: number, pointer: Point) => {
-      const image = boardSlotsRef.current[slotIndex];
-      const slotRects = getCurrentSlotRects(boardElementRef.current);
-
-      if (image === null || slotRects === null) {
-        return false;
-      }
-
-      const originRect = slotRects[slotIndex];
-
-      if (originRect === undefined) {
-        return false;
-      }
-
-      const nextDragState: DragState = {
-        dropIndex: slotIndex,
-        image,
-        imageId: image.id,
-        input,
-        isOverRemoveTarget: false,
-        originIndex: slotIndex,
-        phase: "dragging",
-        pointer,
-        pointerId,
-        pointerOffset: {
-          x: pointer.x - originRect.left,
-          y: pointer.y - originRect.top,
-        },
-        slotRects,
-      };
-
-      setPreviewSlots(boardSlotsRef.current);
-      setNextDragState(nextDragState);
+    if (state.dropIndex === null || state.dropIndex === state.originIndex) {
+      returnDragToOrigin(state);
       return true;
-    },
-    [setNextDragState],
-  );
+    }
 
-  const handlePointerDown = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>, slotIndex: number) => {
-      if (
-        event.pointerType === "touch" ||
-        disabled ||
-        !canDragImages ||
-        event.button !== 0 ||
-        isInteractiveElement(event.target) ||
-        boardSlotsRef.current[slotIndex] === null
-      ) {
-        return;
-      }
+    const targetRect = state.slotRects[state.dropIndex];
 
-      clearPressCandidate(pressCandidateRef);
-      clearReturnTimer(returnTimerRef);
+    if (targetRect === undefined) {
+      returnDragToOrigin(state);
+      return true;
+    }
 
-      const startPoint = getEventPoint(event);
-      const element = event.currentTarget;
+    setNextDragState({
+      ...state,
+      phase: "settling",
+      pointer: getPointForSlot(targetRect, state.pointerOffset),
+    });
 
-      capturePointer(element, event.pointerId);
-      pressCandidateRef.current = {
-        element,
-        input: "pointer",
-        pointerId: event.pointerId,
-        startPoint,
-        timerId: window.setTimeout(() => {
-          const candidate = pressCandidateRef.current;
+    void commitReorder(state, options.onReorderImages, returnDragToOrigin, clearDragAfterSettle);
+    return true;
+  }
 
-          if (
-            candidate === null ||
-            candidate.input !== "pointer" ||
-            candidate.pointerId !== event.pointerId
-          ) {
-            return;
-          }
+  function cancelActiveDrag(input: DragInput, pointerId: number) {
+    const state = currentDrag;
 
-          pressCandidateRef.current = null;
-          if (!beginDrag(slotIndex, "pointer", event.pointerId, startPoint)) {
-            releasePointerCapture(element, event.pointerId);
-          }
-        }, LONG_PRESS_REORDER_DELAY_MS),
-      };
-    },
-    [beginDrag, canDragImages, disabled],
-  );
+    if (
+      state === null ||
+      state.input !== input ||
+      state.pointerId !== pointerId ||
+      state.phase !== "dragging"
+    ) {
+      return false;
+    }
 
-  const handlePointerMove = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>) => {
-      const point = getEventPoint(event);
-      const candidate = pressCandidateRef.current;
+    returnDragToOrigin(state);
+    return true;
+  }
 
-      if (
-        candidate !== null &&
-        candidate.input === "pointer" &&
-        candidate.pointerId === event.pointerId &&
-        getPointDistance(candidate.startPoint, point) > POINTER_MOVE_CANCEL_DISTANCE
-      ) {
-        clearPressCandidate(pressCandidateRef);
-        return;
-      }
+  function beginDrag(slotIndex: number, input: DragInput, pointerId: number, pointer: Point) {
+    const image = slots()[slotIndex];
+    const slotRects = getCurrentSlotRects(getBoardElement());
 
-      const state = dragStateRef.current;
+    if (image === null || slotRects === null) {
+      return false;
+    }
 
-      if (
-        state === null ||
-        state.input !== "pointer" ||
-        state.pointerId !== event.pointerId ||
-        state.phase !== "dragging"
-      ) {
-        return;
-      }
+    const originRect = slotRects[slotIndex];
 
-      event.preventDefault();
-      moveActiveDrag("pointer", event.pointerId, point);
-    },
-    [moveActiveDrag],
-  );
+    if (originRect === undefined) {
+      return false;
+    }
 
-  const handlePointerEnd = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>) => {
-      const candidate = pressCandidateRef.current;
+    const nextDragState: DragState = {
+      dropIndex: slotIndex,
+      image,
+      imageId: image.id,
+      input,
+      isOverRemoveTarget: false,
+      originIndex: slotIndex,
+      phase: "dragging",
+      pointer,
+      pointerId,
+      pointerOffset: {
+        x: pointer.x - originRect.left,
+        y: pointer.y - originRect.top,
+      },
+      slotRects,
+    };
 
-      if (
-        candidate !== null &&
-        candidate.input === "pointer" &&
-        candidate.pointerId === event.pointerId
-      ) {
-        clearPressCandidate(pressCandidateRef);
-        return;
-      }
+    setPreviewSlots(slots());
+    setNextDragState(nextDragState);
+    return true;
+  }
 
-      const state = dragStateRef.current;
-
-      if (state === null || state.input !== "pointer" || state.pointerId !== event.pointerId) {
-        return;
-      }
-
-      releasePointerCapture(event.currentTarget, event.pointerId);
-      finishActiveDrag("pointer", event.pointerId, getEventPoint(event));
-    },
-    [finishActiveDrag],
-  );
-
-  const handlePointerCancel = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>) => {
-      const candidate = pressCandidateRef.current;
-
-      if (
-        candidate !== null &&
-        candidate.input === "pointer" &&
-        candidate.pointerId === event.pointerId
-      ) {
-        clearPressCandidate(pressCandidateRef);
-        return;
-      }
-
-      const state = dragStateRef.current;
-
-      if (state === null || state.input !== "pointer" || state.pointerId !== event.pointerId) {
-        return;
-      }
-
-      releasePointerCapture(event.currentTarget, event.pointerId);
-      cancelActiveDrag("pointer", event.pointerId);
-    },
-    [cancelActiveDrag],
-  );
-
-  const handleTouchStart = useCallback(
-    (event: ReactTouchEvent<HTMLDivElement>, slotIndex: number) => {
-      const touch = getFirstTouch(event.changedTouches);
-
-      if (
-        touch === null ||
-        event.touches.length !== 1 ||
-        disabled ||
-        !canDragImages ||
-        isInteractiveElement(event.target) ||
-        boardSlotsRef.current[slotIndex] === null
-      ) {
-        return;
-      }
-
-      clearPressCandidate(pressCandidateRef);
-      clearReturnTimer(returnTimerRef);
-
-      const pointerId = touch.identifier;
-      const startPoint = getTouchPoint(touch);
-
-      pressCandidateRef.current = {
-        element: event.currentTarget,
-        input: "touch",
-        pointerId,
-        startPoint,
-        timerId: window.setTimeout(() => {
-          const candidate = pressCandidateRef.current;
-
-          if (
-            candidate === null ||
-            candidate.input !== "touch" ||
-            candidate.pointerId !== pointerId
-          ) {
-            return;
-          }
-
-          pressCandidateRef.current = null;
-          beginDrag(slotIndex, "touch", pointerId, startPoint);
-        }, LONG_PRESS_REORDER_DELAY_MS),
-      };
-    },
-    [beginDrag, canDragImages, disabled],
-  );
-
-  const handleTouchMove = useCallback(
-    (event: ReactTouchEvent<HTMLDivElement>) => {
-      const candidate = pressCandidateRef.current;
-
-      if (candidate !== null && candidate.input === "touch") {
-        const touch = getTouchByIdentifier(event.changedTouches, candidate.pointerId);
-
-        if (touch === null) {
-          return;
-        }
-
-        if (
-          event.touches.length !== 1 ||
-          getPointDistance(candidate.startPoint, getTouchPoint(touch)) >
-            POINTER_MOVE_CANCEL_DISTANCE
-        ) {
-          clearPressCandidate(pressCandidateRef);
-        }
-        return;
-      }
-
-      const state = dragStateRef.current;
-
-      if (state === null || state.input !== "touch" || state.phase !== "dragging") {
-        return;
-      }
-
-      const touch = getTouchByIdentifier(event.changedTouches, state.pointerId);
-
-      if (touch === null) {
-        return;
-      }
-
-      event.preventDefault();
-      moveActiveDrag("touch", state.pointerId, getTouchPoint(touch));
-    },
-    [moveActiveDrag],
-  );
-
-  const handleTouchEnd = useCallback(
-    (event: ReactTouchEvent<HTMLDivElement>) => {
-      const candidate = pressCandidateRef.current;
-
-      if (
-        candidate !== null &&
-        candidate.input === "touch" &&
-        getTouchByIdentifier(event.changedTouches, candidate.pointerId) !== null
-      ) {
-        clearPressCandidate(pressCandidateRef);
-        return;
-      }
-
-      const state = dragStateRef.current;
-
-      if (state === null || state.input !== "touch") {
-        return;
-      }
-
-      const touch = getTouchByIdentifier(event.changedTouches, state.pointerId);
-
-      if (touch === null) {
-        return;
-      }
-
-      event.preventDefault();
-      finishActiveDrag("touch", state.pointerId, getTouchPoint(touch));
-    },
-    [finishActiveDrag],
-  );
-
-  const handleTouchCancel = useCallback(
-    (event: ReactTouchEvent<HTMLDivElement>) => {
-      const candidate = pressCandidateRef.current;
-
-      if (
-        candidate !== null &&
-        candidate.input === "touch" &&
-        getTouchByIdentifier(event.changedTouches, candidate.pointerId) !== null
-      ) {
-        clearPressCandidate(pressCandidateRef);
-        return;
-      }
-
-      const state = dragStateRef.current;
-
-      if (state === null || state.input !== "touch") {
-        return;
-      }
-
-      if (getTouchByIdentifier(event.changedTouches, state.pointerId) === null) {
-        return;
-      }
-
-      event.preventDefault();
-      cancelActiveDrag("touch", state.pointerId);
-    },
-    [cancelActiveDrag],
-  );
-
-  useEffect(() => {
-    if (dragState?.phase !== "dragging" || dragState.input !== "pointer") {
+  function handlePointerDown(event: SlotEvent<PointerEvent>, slotIndex: number) {
+    if (
+      event.pointerType === "touch" ||
+      options.disabled ||
+      !canDragImages() ||
+      event.button !== 0 ||
+      isInteractiveElement(event.target) ||
+      slots()[slotIndex] === null
+    ) {
       return;
     }
 
-    const pointerId = dragState.pointerId;
+    clearPressCandidate();
+    clearReturnTimer();
 
-    const handleWindowPointerMove = (event: PointerEvent) => {
-      if (event.pointerId !== pointerId) {
+    const startPoint = getEventPoint(event);
+    const element = event.currentTarget;
+
+    capturePointer(element, event.pointerId);
+    pressCandidate = {
+      element,
+      input: "pointer",
+      pointerId: event.pointerId,
+      startPoint,
+      timerId: window.setTimeout(() => {
+        const candidate = pressCandidate;
+
+        if (
+          candidate === null ||
+          candidate.input !== "pointer" ||
+          candidate.pointerId !== event.pointerId
+        ) {
+          return;
+        }
+
+        pressCandidate = null;
+        if (!beginDrag(slotIndex, "pointer", event.pointerId, startPoint)) {
+          releasePointerCapture(element, event.pointerId);
+        }
+      }, LONG_PRESS_REORDER_DELAY_MS),
+    };
+  }
+
+  function handlePointerMove(event: SlotEvent<PointerEvent>) {
+    const point = getEventPoint(event);
+    const candidate = pressCandidate;
+
+    if (
+      candidate !== null &&
+      candidate.input === "pointer" &&
+      candidate.pointerId === event.pointerId &&
+      getPointDistance(candidate.startPoint, point) > POINTER_MOVE_CANCEL_DISTANCE
+    ) {
+      clearPressCandidate();
+      return;
+    }
+
+    const state = currentDrag;
+
+    if (
+      state === null ||
+      state.input !== "pointer" ||
+      state.pointerId !== event.pointerId ||
+      state.phase !== "dragging"
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    moveActiveDrag("pointer", event.pointerId, point);
+  }
+
+  function handlePointerEnd(event: SlotEvent<PointerEvent>) {
+    const candidate = pressCandidate;
+
+    if (
+      candidate !== null &&
+      candidate.input === "pointer" &&
+      candidate.pointerId === event.pointerId
+    ) {
+      clearPressCandidate();
+      return;
+    }
+
+    const state = currentDrag;
+
+    if (state === null || state.input !== "pointer" || state.pointerId !== event.pointerId) {
+      return;
+    }
+
+    releasePointerCapture(event.currentTarget, event.pointerId);
+    finishActiveDrag("pointer", event.pointerId, getEventPoint(event));
+  }
+
+  function handlePointerCancel(event: SlotEvent<PointerEvent>) {
+    const candidate = pressCandidate;
+
+    if (
+      candidate !== null &&
+      candidate.input === "pointer" &&
+      candidate.pointerId === event.pointerId
+    ) {
+      clearPressCandidate();
+      return;
+    }
+
+    const state = currentDrag;
+
+    if (state === null || state.input !== "pointer" || state.pointerId !== event.pointerId) {
+      return;
+    }
+
+    releasePointerCapture(event.currentTarget, event.pointerId);
+    cancelActiveDrag("pointer", event.pointerId);
+  }
+
+  function handleTouchStart(event: SlotEvent<TouchEvent>, slotIndex: number) {
+    const touch = getFirstTouch(event.changedTouches);
+
+    if (
+      touch === null ||
+      event.touches.length !== 1 ||
+      options.disabled ||
+      !canDragImages() ||
+      isInteractiveElement(event.target) ||
+      slots()[slotIndex] === null
+    ) {
+      return;
+    }
+
+    clearPressCandidate();
+    clearReturnTimer();
+
+    const pointerId = touch.identifier;
+    const startPoint = getTouchPoint(touch);
+
+    pressCandidate = {
+      element: event.currentTarget,
+      input: "touch",
+      pointerId,
+      startPoint,
+      timerId: window.setTimeout(() => {
+        const candidate = pressCandidate;
+
+        if (
+          candidate === null ||
+          candidate.input !== "touch" ||
+          candidate.pointerId !== pointerId
+        ) {
+          return;
+        }
+
+        pressCandidate = null;
+        beginDrag(slotIndex, "touch", pointerId, startPoint);
+      }, LONG_PRESS_REORDER_DELAY_MS),
+    };
+  }
+
+  function handleTouchMove(event: SlotEvent<TouchEvent>) {
+    const candidate = pressCandidate;
+
+    if (candidate !== null && candidate.input === "touch") {
+      const touch = getTouchByIdentifier(event.changedTouches, candidate.pointerId);
+
+      if (touch === null) {
         return;
       }
 
+      if (
+        event.touches.length !== 1 ||
+        getPointDistance(candidate.startPoint, getTouchPoint(touch)) > POINTER_MOVE_CANCEL_DISTANCE
+      ) {
+        clearPressCandidate();
+      }
+      return;
+    }
+
+    const state = currentDrag;
+
+    if (state === null || state.input !== "touch" || state.phase !== "dragging") {
+      return;
+    }
+
+    const touch = getTouchByIdentifier(event.changedTouches, state.pointerId);
+
+    if (touch === null) {
+      return;
+    }
+
+    event.preventDefault();
+    moveActiveDrag("touch", state.pointerId, getTouchPoint(touch));
+  }
+
+  function handleTouchEnd(event: SlotEvent<TouchEvent>) {
+    const candidate = pressCandidate;
+
+    if (
+      candidate !== null &&
+      candidate.input === "touch" &&
+      getTouchByIdentifier(event.changedTouches, candidate.pointerId) !== null
+    ) {
+      clearPressCandidate();
+      return;
+    }
+
+    const state = currentDrag;
+
+    if (state === null || state.input !== "touch") {
+      return;
+    }
+
+    const touch = getTouchByIdentifier(event.changedTouches, state.pointerId);
+
+    if (touch === null) {
+      return;
+    }
+
+    event.preventDefault();
+    finishActiveDrag("touch", state.pointerId, getTouchPoint(touch));
+  }
+
+  function handleTouchCancel(event: SlotEvent<TouchEvent>) {
+    const candidate = pressCandidate;
+
+    if (
+      candidate !== null &&
+      candidate.input === "touch" &&
+      getTouchByIdentifier(event.changedTouches, candidate.pointerId) !== null
+    ) {
+      clearPressCandidate();
+      return;
+    }
+
+    const state = currentDrag;
+
+    if (state === null || state.input !== "touch") {
+      return;
+    }
+
+    if (getTouchByIdentifier(event.changedTouches, state.pointerId) === null) {
+      return;
+    }
+
+    event.preventDefault();
+    cancelActiveDrag("touch", state.pointerId);
+  }
+
+  // Once a drag starts, the pointer may leave the slot that received the first event.
+  createEffect(activeInput, (input) => {
+    if (input === "pointer") {
+      return trackWindowPointer();
+    }
+
+    if (input === "touch") {
+      return trackWindowTouch();
+    }
+  });
+
+  function trackWindowPointer() {
+    function handleWindowPointerMove(event: PointerEvent) {
       if (moveActiveDrag("pointer", event.pointerId, getEventPoint(event))) {
         event.preventDefault();
       }
-    };
+    }
 
-    const handleWindowPointerEnd = (event: PointerEvent) => {
-      if (event.pointerId !== pointerId) {
-        return;
-      }
-
+    function handleWindowPointerEnd(event: PointerEvent) {
       if (finishActiveDrag("pointer", event.pointerId, getEventPoint(event))) {
         event.preventDefault();
       }
-    };
+    }
 
-    const handleWindowPointerCancel = (event: PointerEvent) => {
-      if (event.pointerId !== pointerId) {
-        return;
-      }
-
+    function handleWindowPointerCancel(event: PointerEvent) {
       if (cancelActiveDrag("pointer", event.pointerId)) {
         event.preventDefault();
       }
-    };
+    }
 
     window.addEventListener("pointermove", handleWindowPointerMove, { passive: false });
     window.addEventListener("pointerup", handleWindowPointerEnd);
@@ -709,55 +624,38 @@ export function useImageBoardReorder({
       window.removeEventListener("pointerup", handleWindowPointerEnd);
       window.removeEventListener("pointercancel", handleWindowPointerCancel);
     };
-  }, [
-    cancelActiveDrag,
-    dragState?.input,
-    dragState?.phase,
-    dragState?.pointerId,
-    finishActiveDrag,
-    moveActiveDrag,
-  ]);
+  }
 
-  useEffect(() => {
-    if (dragState?.phase !== "dragging" || dragState.input !== "touch") {
-      return;
+  function trackWindowTouch() {
+    function getDraggingTouch(event: TouchEvent): TrackedTouch | null {
+      return currentDrag === null
+        ? null
+        : getTouchByIdentifier(event.changedTouches, currentDrag.pointerId);
     }
 
-    const pointerId = dragState.pointerId;
+    function handleWindowTouchMove(event: TouchEvent) {
+      const touch = getDraggingTouch(event);
 
-    const handleWindowTouchMove = (event: TouchEvent) => {
-      const touch = getTouchByIdentifier(event.changedTouches, pointerId);
-
-      if (touch === null) {
-        return;
-      }
-
-      if (moveActiveDrag("touch", pointerId, getTouchPoint(touch))) {
+      if (touch !== null && moveActiveDrag("touch", touch.identifier, getTouchPoint(touch))) {
         event.preventDefault();
       }
-    };
+    }
 
-    const handleWindowTouchEnd = (event: TouchEvent) => {
-      const touch = getTouchByIdentifier(event.changedTouches, pointerId);
+    function handleWindowTouchEnd(event: TouchEvent) {
+      const touch = getDraggingTouch(event);
 
-      if (touch === null) {
-        return;
-      }
-
-      if (finishActiveDrag("touch", pointerId, getTouchPoint(touch))) {
+      if (touch !== null && finishActiveDrag("touch", touch.identifier, getTouchPoint(touch))) {
         event.preventDefault();
       }
-    };
+    }
 
-    const handleWindowTouchCancel = (event: TouchEvent) => {
-      if (getTouchByIdentifier(event.changedTouches, pointerId) === null) {
-        return;
-      }
+    function handleWindowTouchCancel(event: TouchEvent) {
+      const touch = getDraggingTouch(event);
 
-      if (cancelActiveDrag("touch", pointerId)) {
+      if (touch !== null && cancelActiveDrag("touch", touch.identifier)) {
         event.preventDefault();
       }
-    };
+    }
 
     window.addEventListener("touchmove", handleWindowTouchMove, { passive: false });
     window.addEventListener("touchend", handleWindowTouchEnd, { passive: false });
@@ -768,52 +666,46 @@ export function useImageBoardReorder({
       window.removeEventListener("touchend", handleWindowTouchEnd);
       window.removeEventListener("touchcancel", handleWindowTouchCancel);
     };
-  }, [
-    cancelActiveDrag,
-    dragState?.input,
-    dragState?.phase,
-    dragState?.pointerId,
-    finishActiveDrag,
-    moveActiveDrag,
-  ]);
+  }
 
-  const moveImageWithKeyboard = useCallback(
-    (fromIndex: number, toIndex: number) => {
-      if (!canReorder || toIndex < 0 || toIndex >= BOARD_SLOT_COUNT) {
-        return;
-      }
+  function moveImageWithKeyboard(fromIndex: number, toIndex: number) {
+    if (!canReorder() || toIndex < 0 || toIndex >= BOARD_SLOT_COUNT) {
+      return;
+    }
 
-      void onReorderImages?.(fromIndex, toIndex);
-    },
-    [canReorder, onReorderImages],
-  );
+    void options.onReorderImages?.(fromIndex, toIndex);
+  }
 
-  const getSlotAnimation = useCallback(
-    (image: BoardSlot) => {
-      const isDraggingSlot = image !== null && dragState?.imageId === image.id;
+  function getSlotDragState(image: BoardSlot): DragPhase | undefined {
+    return image !== null && draggedImageId() === image.id ? dragPhase() : undefined;
+  }
 
-      return getGridSlotAnimation(isDraggingSlot);
-    },
-    [dragState],
-  );
+  function clearPressCandidate() {
+    if (pressCandidate === null) {
+      return;
+    }
 
-  const getSlotDragState = useCallback(
-    (image: BoardSlot) => {
-      return image !== null && dragState?.imageId === image.id ? dragState.phase : undefined;
-    },
-    [dragState],
-  );
+    window.clearTimeout(pressCandidate.timerId);
+    if (pressCandidate.input === "pointer" && pressCandidate.element !== null) {
+      releasePointerCapture(pressCandidate.element, pressCandidate.pointerId);
+    }
+    pressCandidate = null;
+  }
 
-  const setBoardElement = useCallback((element: HTMLDivElement | null) => {
-    boardElementRef.current = element;
-  }, []);
+  function clearReturnTimer() {
+    if (returnTimerId === null) {
+      return;
+    }
+
+    window.clearTimeout(returnTimerId);
+    returnTimerId = null;
+  }
 
   return {
     canReorder,
     canDragImages,
     dragOverlay,
-    dragPhase: dragState?.phase,
-    getSlotAnimation,
+    dragPhase,
     getSlotDragState,
     handlePointerCancel,
     handlePointerDown,
@@ -825,8 +717,6 @@ export function useImageBoardReorder({
     handleTouchStart,
     moveImageWithKeyboard,
     renderedSlots,
-    reorderTransition,
-    setBoardElement,
     slots,
   };
 }
@@ -879,26 +769,24 @@ async function commitRemove(
   clearDragAfterSettle();
 }
 
+function getDragStatus(dragState: DragState | null): ImageBoardDragStatus {
+  const active = dragState?.phase === "dragging";
+
+  return { active, overRemoveTarget: active && dragState.isOverRemoveTarget };
+}
+
 function createDragOverlay(dragState: DragState) {
   const originRect = dragState.slotRects[dragState.originIndex];
+  const x = dragState.pointer.x - dragState.pointerOffset.x;
+  const y = dragState.pointer.y - dragState.pointerOffset.y;
+  const scale = dragState.phase === "dragging" ? 1.03 : 1;
 
   return {
-    animation: {
-      scale: dragState.phase === "dragging" ? 1.03 : 1,
-      x: dragState.pointer.x - dragState.pointerOffset.x,
-      y: dragState.pointer.y - dragState.pointerOffset.y,
-    },
     height: originRect?.height ?? 0,
     image: dragState.image,
     slotIndex: dragState.originIndex,
+    transform: `translate(${x}px, ${y}px) scale(${scale})`,
     width: originRect?.width ?? 0,
-  };
-}
-
-function getGridSlotAnimation(isDraggingSlot: boolean) {
-  return {
-    opacity: isDraggingSlot ? 0 : 1,
-    scale: 1,
   };
 }
 
@@ -954,16 +842,14 @@ function isPointInRemoveDropTarget(
   );
 }
 
-function getCurrentSlotRects(boardElement: HTMLDivElement | null): Rect[] | null {
-  if (boardElement === null) {
+function getCurrentSlotRects(boardElement: HTMLDivElement | undefined): Rect[] | null {
+  if (boardElement === undefined) {
     return null;
   }
 
   const slotRects: Array<Rect | null> = Array.from({ length: BOARD_SLOT_COUNT }, () => null);
 
-  for (const slotElement of boardElement.querySelectorAll<HTMLElement>(
-    ".ds-image-board-reorder-slot[data-slot-index]",
-  )) {
+  for (const slotElement of boardElement.querySelectorAll<HTMLElement>(BOARD_SLOT_SELECTOR)) {
     const slotIndex = Number(slotElement.dataset.slotIndex);
 
     if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= BOARD_SLOT_COUNT) {
@@ -989,29 +875,6 @@ function createRect(rect: DOMRect): Rect {
     top: rect.top,
     width: rect.width,
   };
-}
-
-function clearPressCandidate(candidateRef: { current: PressCandidate | null }) {
-  const candidate = candidateRef.current;
-
-  if (candidate === null) {
-    return;
-  }
-
-  window.clearTimeout(candidate.timerId);
-  if (candidate.input === "pointer" && candidate.element !== null) {
-    releasePointerCapture(candidate.element, candidate.pointerId);
-  }
-  candidateRef.current = null;
-}
-
-function clearReturnTimer(timerRef: { current: number | null }) {
-  if (timerRef.current === null) {
-    return;
-  }
-
-  window.clearTimeout(timerRef.current);
-  timerRef.current = null;
 }
 
 function getFirstTouch(touches: TouchCollection): TrackedTouch | null {
@@ -1046,6 +909,6 @@ function releasePointerCapture(element: HTMLElement, pointerId: number) {
   }
 }
 
-function isInteractiveElement(target: EventTarget): boolean {
+function isInteractiveElement(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest("button, input, label, a") !== null;
 }

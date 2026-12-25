@@ -104,6 +104,7 @@
 
 .image-board-download-motion {
   width: 100%;
+  transition: opacity var(--ds-motion-normal) var(--ds-motion-easing);
 }
 
 .image-board-footer .ds-download-bottom-sheet {
@@ -172,5 +173,11 @@
 @media (max-width: 420px) {
   .image-board-header {
     padding-inline: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .image-board-download-motion {
+    transition-duration: 0ms;
   }
 }
