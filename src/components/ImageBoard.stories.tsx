@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { ImageBoard } from "./ImageBoard";
 import type { BoardSlot, Image } from "../domain/appState";
 

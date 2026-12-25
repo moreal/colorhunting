@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { createEmptyBoard, type ColorDeterminedAppState } from "../domain/appState";
 import {
@@ -20,12 +20,12 @@ describe("ColorSelectionPage", () => {
   });
 
   it("선택된 색상과 화면 설계서의 기본 액션을 보여준다", () => {
-    const { container } = render(
+    const { container } = render(() => (
       <ColorSelectionPage
         initialColor={redOption}
         saveConfirmedState={vi.fn<() => Promise<void>>()}
-      />,
-    );
+      />
+    ));
     const logo = container.querySelector(".color-selection-logo");
 
     expect(screen.queryByRole("link", { name: "Colorhunting home" })).not.toBeInTheDocument();
@@ -47,13 +47,13 @@ describe("ColorSelectionPage", () => {
   it("리셋하면 새 색상을 다시 뽑고 카드가 갱신된다", async () => {
     const user = userEvent.setup();
     const pickColorOption = vi.fn<PickColorOption>(() => greenOption);
-    render(
+    render(() => (
       <ColorSelectionPage
         initialColor={redOption}
         pickColorOption={pickColorOption}
         saveConfirmedState={vi.fn<() => Promise<void>>()}
-      />,
-    );
+      />
+    ));
 
     await user.click(screen.getByRole("button", { name: "Reset" }));
 
@@ -67,13 +67,13 @@ describe("ColorSelectionPage", () => {
       async () => {},
     );
     const onColorConfirmed = vi.fn<(state: ColorDeterminedAppState) => void>();
-    render(
+    render(() => (
       <ColorSelectionPage
         initialColor={redOption}
         onColorConfirmed={onColorConfirmed}
         saveConfirmedState={saveConfirmedState}
-      />,
-    );
+      />
+    ));
 
     await user.click(screen.getByRole("button", { name: "Confirm" }));
 
@@ -96,13 +96,13 @@ describe("ColorSelectionPage", () => {
       },
     );
     const onColorConfirmed = vi.fn<(state: ColorDeterminedAppState) => void>();
-    render(
+    render(() => (
       <ColorSelectionPage
         initialColor={redOption}
         onColorConfirmed={onColorConfirmed}
         saveConfirmedState={saveConfirmedState}
-      />,
-    );
+      />
+    ));
 
     await user.click(screen.getByRole("button", { name: "Confirm" }));
 
@@ -114,34 +114,34 @@ describe("ColorSelectionPage", () => {
   });
 
   it("노란색만 확정 버튼 글자를 검정색으로 보여준다", () => {
-    const { unmount } = render(
+    const { unmount } = render(() => (
       <ColorSelectionPage
         initialColor={redOption}
         saveConfirmedState={vi.fn<() => Promise<void>>()}
-      />,
-    );
+      />
+    ));
 
     expect(screen.getByRole("button", { name: "Confirm" })).toHaveStyle("color: #ffffff");
 
     unmount();
-    render(
+    render(() => (
       <ColorSelectionPage
         initialColor={yellowOption}
         saveConfirmedState={vi.fn<() => Promise<void>>()}
-      />,
-    );
+      />
+    ));
 
     expect(screen.getByRole("button", { name: "Confirm" })).toHaveStyle("color: #000000");
   });
 
   it("정보 팝업은 열기 버튼에서 열리고 닫기 버튼과 Escape로 닫힌다", async () => {
     const user = userEvent.setup();
-    render(
+    render(() => (
       <ColorSelectionPage
         initialColor={redOption}
         saveConfirmedState={vi.fn<() => Promise<void>>()}
-      />,
-    );
+      />
+    ));
 
     const opener = screen.getByRole("button", { name: "컬러헌팅 정보 열기" });
     await user.click(opener);
@@ -194,13 +194,13 @@ describe("ColorSelectionPage", () => {
     const saveConfirmedState = vi.fn<(state: ColorDeterminedAppState) => Promise<void>>(
       async () => {},
     );
-    render(
+    render(() => (
       <ColorSelectionPage
         initialColor={redOption}
         pickColorOption={pickColorOption}
         saveConfirmedState={saveConfirmedState}
-      />,
-    );
+      />
+    ));
 
     screen.getByRole("button", { name: "Reset" }).focus();
     await user.keyboard("{Enter}");

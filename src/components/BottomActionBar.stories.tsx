@@ -1,9 +1,12 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { BottomActionBar } from "./BottomActionBar";
 import { DownloadButton } from "./DownloadButton";
 import { InfoButton } from "./InfoButton";
 
 const meta = {
+  args: {
+    children: null,
+  },
   component: BottomActionBar,
   parameters: {
     layout: "centered",
@@ -16,20 +19,18 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const SpaceBetween: Story = {
-  args: {
-    align: "space-between",
-    children: (
-      <>
-        <InfoButton />
-        <DownloadButton />
-      </>
-    ),
-  },
+  render: () => (
+    <BottomActionBar align="space-between">
+      <InfoButton />
+      <DownloadButton />
+    </BottomActionBar>
+  ),
 };
 
 export const EndAligned: Story = {
-  args: {
-    align: "end",
-    children: <DownloadButton />,
-  },
+  render: () => (
+    <BottomActionBar align="end">
+      <DownloadButton />
+    </BottomActionBar>
+  ),
 };

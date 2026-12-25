@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer } from "react";
+import { createEffect, createMemo, createSignal } from "solid-js";
 import {
   addImage,
   removeImage,
@@ -86,168 +86,139 @@ const INITIAL_IMAGE_BOARD_INTERACTION_STATE: ImageBoardInteractionState = {
   isSavingBoard: false,
 };
 
-export function useImageBoardController({
-  createImageFromFile,
-  exportBoardImage,
-  onBoardChange,
-  saveBoardState,
-  state,
-  triggerDownload,
-}: ImageBoardControllerOptions) {
-  const currentState = useMemo(() => getColorDeterminedState(state), [state]);
-  const [interactionState, dispatch] = useReducer(
-    imageBoardInteractionReducer,
+export function useImageBoardController(options: ImageBoardControllerOptions) {
+  const currentState = createMemo(() => getColorDeterminedState(options.state));
+  const [interactionState, setInteractionState] = createSignal<ImageBoardInteractionState>(
     INITIAL_IMAGE_BOARD_INTERACTION_STATE,
   );
+  const manualDownload = createMemo(() => interactionState().manualDownload);
+  const colorLabel = createMemo(() => getColorLabel(currentState()?.color.hex));
+  const filledImageCount = createMemo(() => {
+    const state = currentState();
 
-  useEffect(() => {
-    dispatch({ type: "boardStateChanged" });
-  }, [state]);
+    return state === null ? 0 : countFilledBoardImages(state.images);
+  });
+  const isBoardBusy = () =>
+    interactionState().isSavingBoard || interactionState().downloadStatus === "loading";
 
-  useEffect(() => {
-    const manualDownload = interactionState.manualDownload;
+  function dispatch(action: ImageBoardAction) {
+    setInteractionState((state) => imageBoardInteractionReducer(state, action));
+  }
 
-    return () => {
-      if (manualDownload !== null) {
-        URL.revokeObjectURL(manualDownload.objectUrl);
-      }
-    };
-  }, [interactionState.manualDownload]);
-
-  const colorLabel = useMemo(
-    () => getColorLabel(currentState?.color.hex),
-    [currentState?.color.hex],
-  );
-  const themeTextColor = useMemo(
-    () => getColorHuntingThemeTextColor(currentState?.color.hex ?? COLOR_HUNTING_COLOR_HEX.red),
-    [currentState?.color.hex],
-  );
-  const filledImageCount = useMemo(
-    () => (currentState === null ? 0 : countFilledBoardImages(currentState.images)),
-    [currentState],
-  );
-  const isBoardBusy =
-    interactionState.isSavingBoard || interactionState.downloadStatus === "loading";
-  const downloadSheetState = getImageBoardDownloadState(
-    filledImageCount,
-    interactionState.downloadStatus,
+  createEffect(
+    () => options.state,
+    () => dispatch({ type: "boardStateChanged" }),
+    { defer: true },
   );
 
-  const persistNextState = useCallback(
-    async (nextState: ColorDeterminedAppState) => {
-      await saveBoardState(nextState);
-      onBoardChange?.(nextState);
-    },
-    [onBoardChange, saveBoardState],
-  );
+  createEffect(manualDownload, (download) => {
+    if (download !== null) {
+      return () => URL.revokeObjectURL(download.objectUrl);
+    }
+  });
 
-  const openInfo = useCallback(() => {
-    dispatch({ type: "infoOpened" });
-  }, []);
+  async function persistNextState(nextState: ColorDeterminedAppState) {
+    await options.saveBoardState(nextState);
+    options.onBoardChange?.(nextState);
+  }
 
-  const closeInfo = useCallback(() => {
-    dispatch({ type: "infoClosed" });
-  }, []);
+  async function selectImage(slotIndex: number, file: File) {
+    const boardState = currentState();
 
-  const closeManualDownload = useCallback(() => {
-    dispatch({ type: "downloadManualSaveClosed" });
-  }, []);
+    if (boardState === null || isBoardBusy()) {
+      return;
+    }
 
-  const selectImage = useCallback(
-    async (slotIndex: number, file: File) => {
-      if (currentState === null || isBoardBusy) {
-        return;
+    dispatch({ type: "saveStarted" });
+
+    try {
+      const image = await options.createImageFromFile(file, slotIndex);
+      const nextState = addImage(boardState, slotIndex, image);
+
+      if (nextState.state !== "COLOR_DETERMINED") {
+        throw new Error("Image slot update did not produce a board state.");
       }
 
-      dispatch({ type: "saveStarted" });
+      await persistNextState(nextState);
+      dispatch({ type: "saveSucceeded" });
+    } catch (error) {
+      dispatch({ error: getAddImageErrorMessage(error), type: "saveFailed" });
+    }
+  }
 
-      try {
-        const image = await createImageFromFile(file, slotIndex);
-        const nextState = addImage(currentState, slotIndex, image);
+  async function removeSelectedImage(slotIndex: number) {
+    const boardState = currentState();
 
-        if (nextState.state !== "COLOR_DETERMINED") {
-          throw new Error("Image slot update did not produce a board state.");
-        }
+    if (boardState === null || isBoardBusy()) {
+      return false;
+    }
 
-        await persistNextState(nextState);
-        dispatch({ type: "saveSucceeded" });
-      } catch (error) {
-        dispatch({ error: getAddImageErrorMessage(error), type: "saveFailed" });
-      }
-    },
-    [createImageFromFile, currentState, isBoardBusy, persistNextState],
-  );
+    dispatch({ type: "saveStarted" });
 
-  const removeSelectedImage = useCallback(
-    async (slotIndex: number) => {
-      if (currentState === null || isBoardBusy) {
-        return false;
+    try {
+      const nextState = removeImage(boardState, slotIndex);
+
+      if (nextState.state !== "COLOR_DETERMINED") {
+        throw new Error("Image removal did not produce a board state.");
       }
 
-      dispatch({ type: "saveStarted" });
+      await persistNextState(nextState);
+      dispatch({ type: "saveSucceeded" });
+      return true;
+    } catch {
+      dispatch({ error: REMOVE_IMAGE_ERROR, type: "saveFailed" });
+      return false;
+    }
+  }
 
-      try {
-        const nextState = removeImage(currentState, slotIndex);
+  async function reorderImages(fromIndex: number, toIndex: number) {
+    const boardState = currentState();
 
-        if (nextState.state !== "COLOR_DETERMINED") {
-          throw new Error("Image removal did not produce a board state.");
-        }
+    if (
+      boardState === null ||
+      isBoardBusy() ||
+      fromIndex === toIndex ||
+      boardState.images[fromIndex] === null
+    ) {
+      return false;
+    }
 
-        await persistNextState(nextState);
-        dispatch({ type: "saveSucceeded" });
-        return true;
-      } catch {
-        dispatch({ error: REMOVE_IMAGE_ERROR, type: "saveFailed" });
-        return false;
-      }
-    },
-    [currentState, isBoardBusy, persistNextState],
-  );
+    const nextState = reorderBoardImages(boardState, fromIndex, toIndex);
 
-  const reorderImages = useCallback(
-    async (fromIndex: number, toIndex: number) => {
-      if (
-        currentState === null ||
-        isBoardBusy ||
-        fromIndex === toIndex ||
-        currentState.images[fromIndex] === null
-      ) {
-        return false;
-      }
+    if (nextState === boardState || nextState.state !== "COLOR_DETERMINED") {
+      return false;
+    }
 
-      const nextState = reorderBoardImages(currentState, fromIndex, toIndex);
+    dispatch({ type: "saveStarted" });
 
-      if (nextState === currentState || nextState.state !== "COLOR_DETERMINED") {
-        return false;
-      }
+    try {
+      await persistNextState(nextState);
+      dispatch({ type: "saveSucceeded" });
+      return true;
+    } catch {
+      dispatch({ error: REORDER_IMAGE_ERROR, type: "saveFailed" });
+      return false;
+    }
+  }
 
-      dispatch({ type: "saveStarted" });
+  async function downloadBoard() {
+    const boardState = currentState();
 
-      try {
-        await persistNextState(nextState);
-        dispatch({ type: "saveSucceeded" });
-        return true;
-      } catch {
-        dispatch({ error: REORDER_IMAGE_ERROR, type: "saveFailed" });
-        return false;
-      }
-    },
-    [currentState, isBoardBusy, persistNextState],
-  );
-
-  const downloadBoard = useCallback(async () => {
-    if (currentState === null || !hasEnoughBoardImages(filledImageCount) || isBoardBusy) {
+    if (boardState === null || !hasEnoughBoardImages(filledImageCount()) || isBoardBusy()) {
       return;
     }
 
     dispatch({ type: "downloadStarted" });
 
     try {
-      const blob = await exportBoardImage(currentState.images, {
-        color: currentState.color.hex,
-        colorLabel,
+      const blob = await options.exportBoardImage(boardState.images, {
+        color: boardState.color.hex,
+        colorLabel: colorLabel(),
       });
-      const downloadResult = await triggerDownload(blob, createBoardDownloadFileName(colorLabel));
+      const downloadResult = await options.triggerDownload(
+        blob,
+        createBoardDownloadFileName(colorLabel()),
+      );
 
       if (isManualBoardDownloadResult(downloadResult)) {
         dispatch({ manualDownload: downloadResult, type: "downloadManualSaveReady" });
@@ -258,26 +229,28 @@ export function useImageBoardController({
     } catch {
       dispatch({ error: DOWNLOAD_ERROR, type: "downloadFailed" });
     }
-  }, [colorLabel, currentState, exportBoardImage, filledImageCount, isBoardBusy, triggerDownload]);
+  }
 
   return {
-    boardError: interactionState.boardError,
-    closeInfo,
+    boardError: () => interactionState().boardError,
+    closeInfo: () => dispatch({ type: "infoClosed" }),
+    closeManualDownload: () => dispatch({ type: "downloadManualSaveClosed" }),
     colorLabel,
     currentState,
     downloadBoard,
-    closeManualDownload,
-    downloadSheetState,
-    downloadStatus: interactionState.downloadStatus,
+    downloadSheetState: () =>
+      getImageBoardDownloadState(filledImageCount(), interactionState().downloadStatus),
+    downloadStatus: () => interactionState().downloadStatus,
     isBoardBusy,
-    isInfoOpen: interactionState.isInfoOpen,
-    isSavingBoard: interactionState.isSavingBoard,
-    manualDownload: interactionState.manualDownload,
-    openInfo,
-    reorderImages,
+    isInfoOpen: () => interactionState().isInfoOpen,
+    isSavingBoard: () => interactionState().isSavingBoard,
+    manualDownload,
+    openInfo: () => dispatch({ type: "infoOpened" }),
     removeSelectedImage,
+    reorderImages,
     selectImage,
-    themeTextColor,
+    themeTextColor: () =>
+      getColorHuntingThemeTextColor(currentState()?.color.hex ?? COLOR_HUNTING_COLOR_HEX.red),
   };
 }
 

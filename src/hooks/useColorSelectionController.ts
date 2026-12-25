@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useReducer, type CSSProperties } from "react";
+import { createSignal, untrack } from "solid-js";
 import type { ColorDeterminedAppState } from "../domain/appState";
 import {
   COLOR_SELECTION_OPTIONS,
@@ -35,69 +35,52 @@ type ColorSelectionAction =
 
 const SAVE_CONFIRMED_STATE_ERROR = "색상을 저장하지 못했어요. 다시 시도해주세요.";
 
-export function useColorSelectionController({
-  initialColor,
-  onColorConfirmed,
-  pickColorOption = pickRandomColorOption,
-  saveConfirmedState = noopSaveConfirmedState,
-}: ColorSelectionControllerOptions) {
-  const [state, dispatch] = useReducer(
-    colorSelectionReducer,
-    { initialColor, pickColorOption },
-    createInitialColorSelectionState,
-  );
-  const confirmTextColor = useMemo(
-    () => getColorSelectionConfirmTextColor(state.selectedColor),
-    [state.selectedColor],
-  );
-  const confirmButtonStyle = useMemo<CSSProperties>(
-    () => ({ color: confirmTextColor }),
-    [confirmTextColor],
+export function useColorSelectionController(options: ColorSelectionControllerOptions) {
+  const pickNextColor: PickColorOption = (...args) =>
+    (options.pickColorOption ?? pickRandomColorOption)(...args);
+  const [state, setState] = createSignal<ColorSelectionInteractionState>(
+    untrack(() => createInitialColorSelectionState(options.initialColor, pickNextColor)),
   );
 
-  const openInfo = useCallback(() => {
-    dispatch({ type: "infoOpened" });
-  }, []);
+  function dispatch(action: ColorSelectionAction) {
+    setState((currentState) => colorSelectionReducer(currentState, action));
+  }
 
-  const closeInfo = useCallback(() => {
-    dispatch({ type: "infoClosed" });
-  }, []);
-
-  const resetColor = useCallback(() => {
+  function resetColor() {
     dispatch({
-      selectedColor: pickColorOption(state.selectedColor, COLOR_SELECTION_OPTIONS),
+      selectedColor: pickNextColor(state().selectedColor, COLOR_SELECTION_OPTIONS),
       type: "colorReset",
     });
-  }, [pickColorOption, state.selectedColor]);
+  }
 
-  const confirmColor = useCallback(async () => {
-    if (state.isConfirming) {
+  async function confirmColor() {
+    if (state().isConfirming) {
       return;
     }
 
-    const confirmedState = createConfirmedColorState(state.selectedColor);
+    const confirmedState = createConfirmedColorState(state().selectedColor);
 
     dispatch({ type: "confirmStarted" });
 
     try {
-      await saveConfirmedState(confirmedState);
+      await options.saveConfirmedState?.(confirmedState);
       dispatch({ type: "confirmSucceeded" });
-      onColorConfirmed?.(confirmedState);
+      options.onColorConfirmed?.(confirmedState);
     } catch {
       dispatch({ error: SAVE_CONFIRMED_STATE_ERROR, type: "confirmFailed" });
     }
-  }, [onColorConfirmed, saveConfirmedState, state.isConfirming, state.selectedColor]);
+  }
 
   return {
-    closeInfo,
-    confirmButtonStyle,
+    closeInfo: () => dispatch({ type: "infoClosed" }),
     confirmColor,
-    isConfirming: state.isConfirming,
-    isInfoOpen: state.isInfoOpen,
-    openInfo,
+    confirmTextColor: () => getColorSelectionConfirmTextColor(state().selectedColor),
+    isConfirming: () => state().isConfirming,
+    isInfoOpen: () => state().isInfoOpen,
+    openInfo: () => dispatch({ type: "infoOpened" }),
     resetColor,
-    saveError: state.saveError,
-    selectedColor: state.selectedColor,
+    saveError: () => state().saveError,
+    selectedColor: () => state().selectedColor,
   };
 }
 
@@ -143,13 +126,10 @@ function colorSelectionReducer(
   }
 }
 
-function createInitialColorSelectionState({
-  initialColor,
-  pickColorOption,
-}: {
-  initialColor?: ColorSelectionOption;
-  pickColorOption: PickColorOption;
-}): ColorSelectionInteractionState {
+function createInitialColorSelectionState(
+  initialColor: ColorSelectionOption | undefined,
+  pickColorOption: PickColorOption,
+): ColorSelectionInteractionState {
   return {
     isConfirming: false,
     isInfoOpen: false,
@@ -157,5 +137,3 @@ function createInitialColorSelectionState({
     selectedColor: initialColor ?? pickColorOption(null, COLOR_SELECTION_OPTIONS),
   };
 }
-
-async function noopSaveConfirmedState() {}

@@ -1,4 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { For } from "solid-js";
 import { designTokens } from "../designSystem/tokens";
 import { ColorCard } from "./ColorCard";
 
@@ -64,19 +65,17 @@ export const ColorList: Story = {
   render: () => (
     <div
       style={{
-        alignItems: "center",
+        "align-items": "center",
         background: "#292a2c",
-        boxSizing: "border-box",
+        "box-sizing": "border-box",
         display: "flex",
         gap: "64px",
-        minHeight: "100vh",
-        overflowX: "auto",
+        "min-height": "100vh",
+        "overflow-x": "auto",
         padding: "72px 88px",
       }}
     >
-      {colorList.map((item) => (
-        <ColorCard color={item.color} key={`${item.title}-${item.color.hex}`} title={item.title} />
-      ))}
+      <For each={colorList}>{(item) => <ColorCard color={item.color} title={item.title} />}</For>
     </div>
   ),
 };

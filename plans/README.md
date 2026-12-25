@@ -33,7 +33,7 @@ Execution Order
 | 5     | [Image Board Page](./05-image-board-page.md)                            | Done   | Start here if the 3x3 image board and board export flow are missing.              | Build image board and export flow               |
 | 6     | [App Integration](./06-app-integration.md)                              | Done   | Start here if the pages exist but are not wired into one persistent user flow.    | Connect persistent Colorhunting flow            |
 | 7     | [Review and Quality Gates](./07-review-and-quality-gates.md)            | Done   | Start here after the implementation pass is complete or reviewer feedback exists. | Apply review feedback and final quality checks  |
-
+| 8     | [SolidJS 2 Migration](./08-solidjs-2-migration.md)                      | Done   | Start here if React is still present in `package.json` or `vite.config.ts`.       | Migrate the app from React to SolidJS 2         |
 
 Repository Rules
 ----------------

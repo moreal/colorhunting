@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import App from "./App";
 import type { AppStateStorage } from "./appStorage";
 import { createColor, createEmptyBoard, type AppState, type Image } from "./domain/appState";

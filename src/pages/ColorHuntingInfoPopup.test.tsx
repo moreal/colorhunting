@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@solidjs/testing-library";
 import { ColorHuntingInfoPopup } from "./ColorHuntingInfoPopup";
 
 describe("ColorHuntingInfoPopup", () => {
@@ -8,7 +8,7 @@ describe("ColorHuntingInfoPopup", () => {
   });
 
   it("공통 설명, 개인정보 안내, 프로필 링크를 보여준다", () => {
-    render(<ColorHuntingInfoPopup onClose={vi.fn<() => void>()} open />);
+    render(() => <ColorHuntingInfoPopup onClose={vi.fn<() => void>()} open />);
 
     const dialog = screen.getByRole("dialog", { name: "컬러헌팅(Color Hunting)" });
 

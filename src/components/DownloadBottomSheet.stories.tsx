@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ReactNode } from "react";
+import type { Meta, StoryObj } from "storybook-solidjs-vite";
+import { For, type Element } from "solid-js";
 import { DownloadBottomSheet, type DownloadBottomSheetState } from "./DownloadBottomSheet";
 
 const meta = {
@@ -30,20 +30,22 @@ export const DownloadStates: Story = {
   render: () => (
     <BottomSheetStage>
       <div style={{ display: "grid", gap: "48px", width: "min(100%, 796px)" }}>
-        {downloadStates.map((item) => (
-          <div key={item.state} style={{ display: "grid", gap: "16px" }}>
-            <span
-              style={{
-                color: "#d2a6ff",
-                fontSize: "18px",
-                fontWeight: 700,
-              }}
-            >
-              {item.label}
-            </span>
-            <DownloadBottomSheet state={item.state} />
-          </div>
-        ))}
+        <For each={downloadStates}>
+          {(item) => (
+            <div style={{ display: "grid", gap: "16px" }}>
+              <span
+                style={{
+                  color: "#d2a6ff",
+                  "font-size": "18px",
+                  "font-weight": 700,
+                }}
+              >
+                {item.label}
+              </span>
+              <DownloadBottomSheet state={item.state} />
+            </div>
+          )}
+        </For>
       </div>
     </BottomSheetStage>
   ),
@@ -55,18 +57,18 @@ export const RemoveStates: Story = {
   },
   render: () => (
     <BottomSheetStage>
-      <div style={{ display: "grid", gap: "16px", justifyItems: "center" }}>
+      <div style={{ display: "grid", gap: "16px", "justify-items": "center" }}>
         <span
           style={{
             color: "#d2a6ff",
-            fontSize: "18px",
-            fontWeight: 700,
-            justifySelf: "start",
+            "font-size": "18px",
+            "font-weight": 700,
+            "justify-self": "start",
           }}
         >
           Btn_Remove
         </span>
-        <div style={{ display: "grid", gap: "24px", justifyItems: "center" }}>
+        <div style={{ display: "grid", gap: "24px", "justify-items": "center" }}>
           <DownloadBottomSheet mode="remove" state="ENOUGH_IMAGES" />
           <DownloadBottomSheet mode="remove" removeTargetActive state="ENOUGH_IMAGES" />
         </div>
@@ -86,8 +88,8 @@ export const FullPreview: Story = {
           <span
             style={{
               color: "#d2a6ff",
-              fontSize: "18px",
-              fontWeight: 700,
+              "font-size": "18px",
+              "font-weight": 700,
             }}
           >
             Btn_DOWNLOAD
@@ -96,13 +98,13 @@ export const FullPreview: Story = {
           <DownloadBottomSheet state="DOWNLOAD_COMPLETED" />
           <DownloadBottomSheet state="NON_ENOUGH_IMAGES" />
         </div>
-        <div style={{ display: "grid", gap: "20px", justifyItems: "center" }}>
+        <div style={{ display: "grid", gap: "20px", "justify-items": "center" }}>
           <span
             style={{
               color: "#d2a6ff",
-              fontSize: "18px",
-              fontWeight: 700,
-              justifySelf: "start",
+              "font-size": "18px",
+              "font-weight": 700,
+              "justify-self": "start",
             }}
           >
             Btn_Remove
@@ -114,20 +116,20 @@ export const FullPreview: Story = {
   ),
 };
 
-function BottomSheetStage({ children }: { children: ReactNode }) {
+function BottomSheetStage(props: { children: Element }) {
   return (
     <div
       style={{
-        alignItems: "start",
+        "align-items": "start",
         background: "#292a2c",
-        boxSizing: "border-box",
+        "box-sizing": "border-box",
         display: "grid",
-        minHeight: "100vh",
+        "min-height": "100vh",
         padding: "88px min(9vw, 128px)",
-        placeItems: "start center",
+        "place-items": "start center",
       }}
     >
-      {children}
+      {props.children}
     </div>
   );
 }

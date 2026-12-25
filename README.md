@@ -1,7 +1,7 @@
 컬러헌팅
 ========
 
-Vite, TypeScript, SolidJS 기반의 컬러 팔레트 실험용 웹 프론트엔드입니다.
+Vite, TypeScript, SolidJS 2 기반의 컬러 팔레트 실험용 웹 프론트엔드입니다.
 
 
 개발 환경

@@ -1,22 +1,24 @@
-import type { ButtonHTMLAttributes } from "react";
-import { classNames } from "./classNames";
+import type { JSX } from "@solidjs/web";
+import { omit } from "solid-js";
 
 export type ResetButtonProps = Omit<
-  ButtonHTMLAttributes<HTMLButtonElement>,
+  JSX.ButtonHTMLAttributes<HTMLButtonElement>,
   "children" | "type"
 > & {
   label?: string;
 };
 
-export function ResetButton({ className, label = "Reset", ...buttonProps }: ResetButtonProps) {
+export function ResetButton(props: ResetButtonProps) {
+  const buttonProps = omit(props, "class", "label");
+
   return (
     <button
-      className={classNames("ds-action-button", "ds-reset-button", className)}
+      class={["ds-action-button", "ds-reset-button", props.class]}
       type="button"
       {...buttonProps}
     >
-      <span className="ds-action-button-label">{label}</span>
-      <span aria-hidden="true" className="ds-action-button-icon" />
+      <span class="ds-action-button-label">{props.label ?? "Reset"}</span>
+      <span aria-hidden="true" class="ds-action-button-icon" />
     </button>
   );
 }

@@ -1,5 +1,7 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@solidjs/testing-library";
+import { flush } from "solid-js";
 import { vi } from "vitest";
+import { settle } from "./settle";
 
 export function getImageBoardSlotGroups(): HTMLElement[] {
   const board = screen.getByRole("group", { name: /Image board/ });
@@ -51,14 +53,14 @@ export function beginLongPressSlotDrag(slotFrames: readonly HTMLElement[], fromI
     clientY: point.y,
     pointerId: 1,
   });
-  act(() => {
+  settle(() => {
     vi.advanceTimersByTime(300);
   });
 }
 
 export function beginLongPressSlotTouchDrag(slotFrames: readonly HTMLElement[], fromIndex: number) {
   startSlotTouchPress(slotFrames, fromIndex);
-  act(() => {
+  settle(() => {
     vi.advanceTimersByTime(300);
   });
 }
@@ -75,15 +77,13 @@ export async function beginLongPressSlotDragWithRealTimer(
     clientY: point.y,
     pointerId: 1,
   });
-  await act(async () => {
-    await new Promise((resolve) => window.setTimeout(resolve, 300));
-  });
+  await new Promise((resolve) => window.setTimeout(resolve, 300));
+  flush();
 }
 
 export async function waitForSlotDragSettle() {
-  await act(async () => {
-    await new Promise((resolve) => window.setTimeout(resolve, 200));
-  });
+  await new Promise((resolve) => window.setTimeout(resolve, 200));
+  flush();
 }
 
 export function startSlotPress(slotFrames: readonly HTMLElement[], fromIndex: number) {

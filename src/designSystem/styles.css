@@ -587,6 +587,7 @@ button.ds-logo {
   display: grid;
   min-width: 0;
   aspect-ratio: 1;
+  transition: opacity var(--ds-motion-normal) var(--ds-motion-easing);
 }
 
 .ds-image-board-reorder-slot[data-draggable="true"] {
@@ -608,6 +609,7 @@ button.ds-logo {
   cursor: grabbing;
   filter: drop-shadow(0 10px 18px rgb(0 0 0 / 24%));
   pointer-events: none;
+  transition: transform var(--ds-motion-normal) var(--ds-motion-easing);
   user-select: none;
 }
 
@@ -672,6 +674,7 @@ button.ds-logo {
   border: 1px solid var(--ds-color-border);
   border-radius: var(--ds-radius-medium);
   background: var(--ds-color-slot-background);
+  transition: opacity var(--ds-motion-normal) var(--ds-motion-easing);
 }
 
 .ds-image-slot-content {
@@ -900,8 +903,9 @@ button.ds-logo {
   .ds-action-button,
   .ds-download-button,
   .ds-remove-button,
-  .ds-image-slot,
-  .ds-image-slot-content {
+  .ds-image-board-drag-overlay,
+  .ds-image-board-reorder-slot,
+  .ds-image-slot {
     transition-duration: 0ms;
   }
 }

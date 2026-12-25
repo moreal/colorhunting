@@ -1,29 +1,23 @@
-import type { ReactNode } from "react";
-import { classNames } from "./classNames";
+import type { Element } from "solid-js";
 
 export type BottomActionBarAlign = "end" | "space-between";
 
 export type BottomActionBarProps = {
   align?: BottomActionBarAlign;
-  children: ReactNode;
-  className?: string;
+  children: Element;
+  class?: string;
   label?: string;
 };
 
-export function BottomActionBar({
-  align = "space-between",
-  children,
-  className,
-  label = "Page actions",
-}: BottomActionBarProps) {
+export function BottomActionBar(props: BottomActionBarProps) {
   return (
     <div
-      aria-label={label}
-      className={classNames("ds-bottom-action-bar", className)}
-      data-align={align}
+      aria-label={props.label ?? "Page actions"}
+      class={["ds-bottom-action-bar", props.class]}
+      data-align={props.align ?? "space-between"}
       role="toolbar"
     >
-      {children}
+      {props.children}
     </div>
   );
 }

@@ -1,8 +1,9 @@
-import { motion, useReducedMotion } from "motion/react";
+import { createEffect, createMemo, For, Show } from "solid-js";
 import { BOARD_SLOT_COUNT, type BoardSlot } from "../domain/appState";
-import { classNames } from "./classNames";
+import { slideReorderedElements } from "../motion/slideReorderedElements";
 import { ImageSlot } from "./ImageSlot";
 import {
+  BOARD_SLOT_SELECTOR,
   useImageBoardReorder,
   type ImageBoardDragStatus,
   type ImageBoardRemoveDropTargetRect,
@@ -14,7 +15,7 @@ export type { ImageBoardDragStatus, ImageBoardRemoveDropTargetRect };
 
 export type ImageBoardProps = {
   accept?: string;
-  className?: string;
+  class?: string;
   disabled?: boolean;
   getRemoveDropTargetRect?: () => ImageBoardRemoveDropTargetRect | null;
   images: readonly BoardSlot[];
@@ -25,135 +26,109 @@ export type ImageBoardProps = {
   variant?: "default" | "poster";
 };
 
-export function ImageBoard({
-  accept,
-  className,
-  disabled = false,
-  getRemoveDropTargetRect,
-  images,
-  onDragStatusChange,
-  onImageSelect,
-  onRemoveImage,
-  onReorderImages,
-  variant = "default",
-}: ImageBoardProps) {
-  const shouldReduceMotion = useReducedMotion();
-  const {
-    canDragImages,
-    canReorder,
-    dragOverlay,
-    dragPhase,
-    getSlotAnimation,
-    getSlotDragState,
-    handlePointerCancel,
-    handlePointerDown,
-    handlePointerEnd,
-    handlePointerMove,
-    handleTouchCancel,
-    handleTouchEnd,
-    handleTouchMove,
-    handleTouchStart,
-    moveImageWithKeyboard,
-    renderedSlots,
-    reorderTransition,
-    setBoardElement,
-    slots,
-  } = useImageBoardReorder({
-    disabled,
-    getRemoveDropTargetRect,
-    images,
-    onDragStatusChange,
-    onRemoveImage,
-    onReorderImages,
-    shouldReduceMotion,
-  });
-  const filledSlotCount = slots.filter(Boolean).length;
+export function ImageBoard(props: ImageBoardProps) {
+  let boardElement: HTMLDivElement | undefined;
+  const reorder = useImageBoardReorder(props, () => boardElement);
+  const renderedSlots = createMemo(() =>
+    reorder.renderedSlots().map((image, slotIndex) => ({
+      image,
+      key: getBoardSlotKey(image, slotIndex),
+    })),
+  );
+  const filledSlotCount = () => reorder.slots().filter(Boolean).length;
+
+  createEffect(
+    () => renderedSlots().map((slot) => slot.key),
+    (keys, previousKeys) => {
+      if (boardElement !== undefined && previousKeys !== undefined) {
+        slideReorderedElements(
+          Array.from(boardElement.querySelectorAll<HTMLElement>(BOARD_SLOT_SELECTOR)),
+          keys,
+          previousKeys,
+        );
+      }
+    },
+  );
 
   return (
     <div
-      aria-label={`Image board, ${filledSlotCount} of ${BOARD_SLOT_COUNT} slots filled`}
-      className={classNames("ds-image-board", className)}
-      data-reordering={dragPhase}
-      data-variant={variant}
-      ref={setBoardElement}
+      aria-label={`Image board, ${filledSlotCount()} of ${BOARD_SLOT_COUNT} slots filled`}
+      class={["ds-image-board", props.class]}
+      data-reordering={reorder.dragPhase()}
+      data-variant={props.variant ?? "default"}
+      ref={(element) => (boardElement = element)}
       role="group"
     >
-      {renderedSlots.map((image, slotIndex) => {
-        const slotDragState = getSlotDragState(image);
-
-        return (
-          <motion.div
-            animate={getSlotAnimation(image)}
-            className="ds-image-board-reorder-slot"
-            data-drag-state={slotDragState}
-            data-draggable={image !== null && canDragImages ? "true" : undefined}
-            data-slot-index={slotIndex}
-            initial={false}
-            key={getBoardSlotKey(image, slotIndex)}
-            layout
+      <For each={renderedSlots()} keyed={(slot) => slot.key}>
+        {(slot, slotIndex) => (
+          <div
+            class="ds-image-board-reorder-slot"
+            data-drag-state={reorder.getSlotDragState(slot().image)}
+            data-draggable={slot().image !== null && reorder.canDragImages() ? "true" : undefined}
+            data-slot-index={slotIndex()}
             onDragStart={(event) => event.preventDefault()}
-            onPointerCancel={handlePointerCancel}
-            onPointerDown={(event) => handlePointerDown(event, slotIndex)}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerEnd}
-            onTouchCancel={handleTouchCancel}
-            onTouchEnd={handleTouchEnd}
-            onTouchMove={handleTouchMove}
-            onTouchStart={(event) => handleTouchStart(event, slotIndex)}
-            transition={reorderTransition}
+            onPointerCancel={reorder.handlePointerCancel}
+            onPointerDown={(event) => reorder.handlePointerDown(event, slotIndex())}
+            onPointerMove={reorder.handlePointerMove}
+            onPointerUp={reorder.handlePointerEnd}
+            onTouchCancel={reorder.handleTouchCancel}
+            onTouchEnd={reorder.handleTouchEnd}
+            onTouchMove={reorder.handleTouchMove}
+            onTouchStart={(event) => reorder.handleTouchStart(event, slotIndex())}
+            style={{ opacity: reorder.getSlotDragState(slot().image) === undefined ? 1 : 0 }}
           >
-            {image === null || !canReorder ? null : (
-              <div className="ds-image-board-keyboard-actions">
+            <Show when={slot().image !== null && reorder.canReorder()}>
+              <div class="ds-image-board-keyboard-actions">
                 <button
-                  aria-label={`Move image in slot ${slotIndex + 1} backward`}
-                  className="ds-image-board-keyboard-action"
-                  disabled={slotIndex === 0}
-                  onClick={() => moveImageWithKeyboard(slotIndex, slotIndex - 1)}
+                  aria-label={`Move image in slot ${slotIndex() + 1} backward`}
+                  class="ds-image-board-keyboard-action"
+                  disabled={slotIndex() === 0}
+                  onClick={() => reorder.moveImageWithKeyboard(slotIndex(), slotIndex() - 1)}
                   type="button"
                 >
                   <span aria-hidden="true">{"<"}</span>
                 </button>
                 <button
-                  aria-label={`Move image in slot ${slotIndex + 1} forward`}
-                  className="ds-image-board-keyboard-action"
-                  disabled={slotIndex === BOARD_SLOT_COUNT - 1}
-                  onClick={() => moveImageWithKeyboard(slotIndex, slotIndex + 1)}
+                  aria-label={`Move image in slot ${slotIndex() + 1} forward`}
+                  class="ds-image-board-keyboard-action"
+                  disabled={slotIndex() === BOARD_SLOT_COUNT - 1}
+                  onClick={() => reorder.moveImageWithKeyboard(slotIndex(), slotIndex() + 1)}
                   type="button"
                 >
                   <span aria-hidden="true">{">"}</span>
                 </button>
               </div>
-            )}
+            </Show>
             <ImageSlot
-              accept={accept}
-              disabled={disabled}
-              image={image}
-              onImageSelect={onImageSelect}
-              slotIndex={slotIndex}
+              accept={props.accept}
+              disabled={props.disabled}
+              image={slot().image}
+              onImageSelect={props.onImageSelect}
+              slotIndex={slotIndex()}
             />
-          </motion.div>
-        );
-      })}
-      {dragPhase === undefined ? null : (
-        <span aria-live="polite" className="ds-visually-hidden">
+          </div>
+        )}
+      </For>
+      <Show when={reorder.dragPhase()}>
+        <span aria-live="polite" class="ds-visually-hidden">
           Moving image
         </span>
-      )}
-      {dragOverlay === null ? null : (
-        <motion.div
-          animate={dragOverlay.animation}
-          aria-hidden="true"
-          className="ds-image-board-drag-overlay"
-          initial={false}
-          style={{
-            height: dragOverlay.height,
-            width: dragOverlay.width,
-          }}
-          transition={reorderTransition}
-        >
-          <ImageSlot disabled image={dragOverlay.image} slotIndex={dragOverlay.slotIndex} />
-        </motion.div>
-      )}
+      </Show>
+      <Show when={reorder.dragOverlay()}>
+        {(overlay) => (
+          <div
+            aria-hidden="true"
+            class="ds-image-board-drag-overlay"
+            style={{
+              height: `${overlay().height}px`,
+              transform: overlay().transform,
+              width: `${overlay().width}px`,
+            }}
+          >
+            <ImageSlot disabled image={overlay().image} slotIndex={overlay().slotIndex} />
+          </div>
+        )}
+      </Show>
     </div>
   );
 }

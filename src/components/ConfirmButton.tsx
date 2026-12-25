@@ -1,39 +1,30 @@
-import type { ButtonHTMLAttributes, CSSProperties } from "react";
-import { classNames } from "./classNames";
-
-type ConfirmButtonStyle = CSSProperties & {
-  "--ds-confirm-button-background": string;
-};
+import type { JSX } from "@solidjs/web";
+import { omit } from "solid-js";
 
 export type ConfirmButtonProps = Omit<
-  ButtonHTMLAttributes<HTMLButtonElement>,
-  "children" | "color" | "type"
+  JSX.ButtonHTMLAttributes<HTMLButtonElement>,
+  "children" | "color" | "style" | "type"
 > & {
   color?: string;
   label?: string;
+  style?: JSX.CSSProperties;
 };
 
-export function ConfirmButton({
-  className,
-  color = "#EF4B4B",
-  label = "Confirm",
-  style,
-  ...buttonProps
-}: ConfirmButtonProps) {
-  const buttonStyle: ConfirmButtonStyle = {
-    ...style,
-    "--ds-confirm-button-background": color,
-  };
+export function ConfirmButton(props: ConfirmButtonProps) {
+  const buttonProps = omit(props, "class", "color", "label", "style");
 
   return (
     <button
-      className={classNames("ds-action-button", "ds-confirm-button", className)}
-      style={buttonStyle}
+      class={["ds-action-button", "ds-confirm-button", props.class]}
+      style={{
+        ...props.style,
+        "--ds-confirm-button-background": props.color ?? "#EF4B4B",
+      }}
       type="button"
       {...buttonProps}
     >
-      <span className="ds-action-button-label">{label}</span>
-      <span aria-hidden="true" className="ds-action-button-icon" />
+      <span class="ds-action-button-label">{props.label ?? "Confirm"}</span>
+      <span aria-hidden="true" class="ds-action-button-icon" />
     </button>
   );
 }

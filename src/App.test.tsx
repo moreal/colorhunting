@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
+import { settlePromises } from "./test/settle";
 import {
   createColor,
   createEmptyBoard,
@@ -34,14 +35,14 @@ describe("App", () => {
       loadAppState: () => loadDeferred.promise,
     });
 
-    render(<App storage={storage} />);
+    render(() => <App storage={storage} />);
 
     expect(screen.getByText("Colorhunting 불러오는 중")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
   });
 
   it("저장된 상태가 없으면 색상 선택 화면에서 시작한다", async () => {
-    render(<App storage={createMemoryStorage({ initialState: { state: "NO_COLOR" } })} />);
+    render(() => <App storage={createMemoryStorage({ initialState: { state: "NO_COLOR" } })} />);
 
     expect(await screen.findByRole("button", { name: "Reset" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Confirm" })).toBeInTheDocument();
@@ -49,9 +50,9 @@ describe("App", () => {
 
   it("페이지 상태 전환은 별도 레이아웃 애니메이션 wrapper를 만들지 않는다", async () => {
     const user = userEvent.setup();
-    const { container } = render(
-      <App storage={createMemoryStorage({ initialState: { state: "NO_COLOR" } })} />,
-    );
+    const { container } = render(() => (
+      <App storage={createMemoryStorage({ initialState: { state: "NO_COLOR" } })} />
+    ));
 
     expect(await screen.findByRole("button", { name: "Reset" })).toBeInTheDocument();
     expect(container.firstElementChild).toBe(screen.getByRole("main"));
@@ -63,7 +64,7 @@ describe("App", () => {
   });
 
   it("저장된 색상 보드 상태가 있으면 이미지 보드 화면에서 시작한다", async () => {
-    render(<App storage={createMemoryStorage({ initialState: createBoardState() })} />);
+    render(() => <App storage={createMemoryStorage({ initialState: createBoardState() })} />);
 
     expect(await screen.findByRole("heading", { name: "RED" })).toBeInTheDocument();
     expect(
@@ -79,7 +80,7 @@ describe("App", () => {
       },
     });
 
-    render(<App storage={storage} />);
+    render(() => <App storage={storage} />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "저장된 상태를 불러오지 못해 새로 시작합니다.",
@@ -90,7 +91,7 @@ describe("App", () => {
   it("색상을 확정하면 상태를 저장하고 이미지 보드로 이동한다", async () => {
     const user = userEvent.setup();
     const storage = createMemoryStorage({ initialState: { state: "NO_COLOR" } });
-    render(<App storage={storage} />);
+    render(() => <App storage={storage} />);
 
     await user.click(await screen.findByRole("button", { name: "Confirm" }));
 
@@ -113,7 +114,7 @@ describe("App", () => {
         throw new Error("storage failed");
       },
     });
-    render(<App storage={storage} />);
+    render(() => <App storage={storage} />);
 
     await user.click(await screen.findByRole("button", { name: "Confirm" }));
 
@@ -127,13 +128,13 @@ describe("App", () => {
   it("새 앱 인스턴스는 이전에 확정해 저장한 보드 상태를 다시 불러온다", async () => {
     const user = userEvent.setup();
     const storage = createMemoryStorage({ initialState: { state: "NO_COLOR" } });
-    const firstRender = render(<App storage={storage} />);
+    const firstRender = render(() => <App storage={storage} />);
 
     await user.click(await screen.findByRole("button", { name: "Confirm" }));
     await screen.findByRole("button", { name: "DOWNLOAD" });
 
     firstRender.unmount();
-    render(<App storage={storage} />);
+    render(() => <App storage={storage} />);
 
     expect(await screen.findByRole("button", { name: "DOWNLOAD" })).toBeDisabled();
     expect(
@@ -144,7 +145,7 @@ describe("App", () => {
   it("앱에서 추가하고 삭제한 이미지는 저장된 보드 상태로 다시 불러온다", async () => {
     const user = userEvent.setup();
     const storage = createMemoryStorage({ initialState: createBoardState() });
-    const firstRender = render(<App storage={storage} />);
+    const firstRender = render(() => <App storage={storage} />);
 
     await user.upload(
       await screen.findByLabelText("Upload image to slot 1"),
@@ -170,7 +171,7 @@ describe("App", () => {
     );
 
     firstRender.unmount();
-    render(<App storage={storage} />);
+    render(() => <App storage={storage} />);
 
     expect(
       await screen.findByRole("img", { name: "Uploaded board image red.png" }),
@@ -182,7 +183,7 @@ describe("App", () => {
     await beginLongPressSlotDragWithRealTimer(slotFrames, 0);
     moveSlotDragToPoint(slotFrames, 0, dropPoint);
     dropSlotDragAtPoint(slotFrames, 0, dropPoint);
-    await act(async () => {});
+    await settlePromises();
     await waitForSlotDragSettle();
 
     await waitFor(() =>
@@ -199,7 +200,7 @@ describe("App", () => {
     const storage = createMemoryStorage({
       initialState: createBoardState({ color: designTokens.color.colorCard.blue }),
     });
-    render(<App storage={storage} />);
+    render(() => <App storage={storage} />);
 
     await user.click(await screen.findByRole("button", { name: "Choose current color again" }));
 
@@ -219,7 +220,7 @@ describe("App", () => {
       },
       initialState: createBoardState(),
     });
-    render(<App storage={storage} />);
+    render(() => <App storage={storage} />);
 
     await user.click(await screen.findByRole("button", { name: "Choose current color again" }));
 

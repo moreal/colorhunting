@@ -1,5 +1,5 @@
-import type { HTMLAttributes } from "react";
-import { classNames } from "./classNames";
+import type { JSX } from "@solidjs/web";
+import { omit, Show } from "solid-js";
 import { DownloadButton, type DownloadButtonProps } from "./DownloadButton";
 import { RemoveButtonIcon } from "./RemoveButton";
 
@@ -10,7 +10,7 @@ export type DownloadBottomSheetState =
   | "NON_ENOUGH_IMAGES";
 export type DownloadBottomSheetMode = "download" | "remove";
 
-export type DownloadBottomSheetProps = Omit<HTMLAttributes<HTMLDivElement>, "children"> & {
+export type DownloadBottomSheetProps = Omit<JSX.HTMLAttributes<HTMLDivElement>, "children"> & {
   buttonProps?: Omit<DownloadButtonProps, "disabled" | "fullWidth">;
   disabled?: boolean;
   mode?: DownloadBottomSheetMode;
@@ -43,55 +43,60 @@ const DOWNLOAD_BOTTOM_SHEET_CONFIG: Record<
   },
 };
 
-export function DownloadBottomSheet({
-  buttonProps,
-  className,
-  disabled = false,
-  mode = "download",
-  removeTargetActive = false,
-  state,
-  ...sheetProps
-}: DownloadBottomSheetProps) {
-  const stateConfig = DOWNLOAD_BOTTOM_SHEET_CONFIG[state];
-  const isDisabled = disabled || stateConfig.disabled;
+export function DownloadBottomSheet(props: DownloadBottomSheetProps) {
+  const sheetProps = omit(
+    props,
+    "buttonProps",
+    "class",
+    "disabled",
+    "mode",
+    "removeTargetActive",
+    "state",
+  );
+  const stateConfig = () => DOWNLOAD_BOTTOM_SHEET_CONFIG[props.state];
 
-  if (mode === "remove") {
-    return (
+  return (
+    <Show
+      when={props.mode === "remove"}
+      fallback={
+        <div
+          class={["ds-download-bottom-sheet", props.class]}
+          data-mode="download"
+          data-state={props.state}
+          {...sheetProps}
+        >
+          <DownloadButton
+            {...props.buttonProps}
+            disabled={props.disabled === true || stateConfig().disabled}
+            fullWidth
+          />
+          <p aria-live="polite" class="ds-download-bottom-sheet-message" role="status">
+            {stateConfig().message ?? ""}
+          </p>
+        </div>
+      }
+    >
       <div
-        className={classNames("ds-download-bottom-sheet", className)}
+        class={["ds-download-bottom-sheet", props.class]}
         data-mode="remove"
-        data-remove-target={removeTargetActive ? "active" : "idle"}
-        data-state={state}
+        data-remove-target={props.removeTargetActive ? "active" : "idle"}
+        data-state={props.state}
         {...sheetProps}
       >
-        <div className="ds-download-bottom-sheet-remove-target">
+        <div class="ds-download-bottom-sheet-remove-target">
           <span
             aria-hidden="true"
-            className="ds-download-bottom-sheet-remove-icon ds-remove-button"
+            class="ds-download-bottom-sheet-remove-icon ds-remove-button"
             data-size="default"
-            data-state={removeTargetActive ? "pressed" : "enabled"}
+            data-state={props.removeTargetActive ? "pressed" : "enabled"}
           >
             <RemoveButtonIcon />
           </span>
-          <p aria-live="polite" className="ds-download-bottom-sheet-message" role="status">
+          <p aria-live="polite" class="ds-download-bottom-sheet-message" role="status">
             삭제하려면 끌어다 놓으세요
           </p>
         </div>
       </div>
-    );
-  }
-
-  return (
-    <div
-      className={classNames("ds-download-bottom-sheet", className)}
-      data-mode="download"
-      data-state={state}
-      {...sheetProps}
-    >
-      <DownloadButton {...buttonProps} disabled={isDisabled} fullWidth />
-      <p aria-live="polite" className="ds-download-bottom-sheet-message" role="status">
-        {stateConfig.message ?? ""}
-      </p>
-    </div>
+    </Show>
   );
 }

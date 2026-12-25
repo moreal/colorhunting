@@ -1,103 +1,102 @@
-import { useId, type ChangeEvent } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { createUniqueId, Show } from "solid-js";
 import type { Image } from "../domain/appState";
 import { BOARD_IMAGE_FILE_ACCEPT } from "../domain/boardImages";
-import { classNames } from "./classNames";
+import { animateElement } from "../motion/animateElement";
+import { createPresence } from "../motion/createPresence";
 
 export type ImageSlotProps = {
   accept?: string;
-  className?: string;
+  class?: string;
   disabled?: boolean;
   image: Image | null;
   onImageSelect?: (slotIndex: number, file: File) => void;
   slotIndex: number;
 };
 
-const DEFAULT_IMAGE_SLOT_ACCEPT = BOARD_IMAGE_FILE_ACCEPT;
+const CONTENT_VISIBLE = { opacity: "1", transform: "none" };
+const CONTENT_ENTERING = { opacity: "0.86", transform: "scale(0.98)" };
+const CONTENT_HIDDEN = { opacity: "0", transform: "scale(0.98)" };
 
-export function ImageSlot({
-  accept = DEFAULT_IMAGE_SLOT_ACCEPT,
-  className,
-  disabled = false,
-  image,
-  onImageSelect,
-  slotIndex,
-}: ImageSlotProps) {
-  const inputId = useId();
-  const shouldReduceMotion = useReducedMotion();
-  const slotNumber = slotIndex + 1;
-  const contentScale = shouldReduceMotion ? 1 : 0.98;
-  const transition = { duration: shouldReduceMotion ? 0 : 0.18, ease: [0.2, 0, 0, 1] as const };
+export function ImageSlot(props: ImageSlotProps) {
+  let contentElement: HTMLDivElement | undefined;
+  const inputId = createUniqueId();
+  const slotNumber = () => props.slotIndex + 1;
+  const shownImage = createPresence(() => props.image, {
+    enter: (isReturning) => {
+      if (contentElement !== undefined) {
+        void animateElement(contentElement, {
+          from: isReturning ? undefined : CONTENT_ENTERING,
+          to: CONTENT_VISIBLE,
+        });
+      }
+    },
+    exit: () => contentElement && animateElement(contentElement, { to: CONTENT_HIDDEN }),
+    getKey: (image) => image !== null,
+    skipInitialEnter: true,
+  });
 
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+  function setContentElement(element: HTMLDivElement) {
+    contentElement = element;
+  }
+
+  function handleFileChange(event: Event & { currentTarget: HTMLInputElement }) {
     const file = event.currentTarget.files?.[0];
 
     if (file) {
-      onImageSelect?.(slotIndex, file);
+      props.onImageSelect?.(props.slotIndex, file);
     }
 
     event.currentTarget.value = "";
   }
 
   return (
-    <motion.div
-      animate={{ opacity: disabled ? 0.64 : 1 }}
+    <div
       aria-label={
-        image ? `Image slot ${slotNumber}: ${image.name}` : `Add image to slot ${slotNumber}`
+        props.image
+          ? `Image slot ${slotNumber()}: ${props.image.name}`
+          : `Add image to slot ${slotNumber()}`
       }
-      className={classNames("ds-image-slot", className)}
-      data-state={image ? "filled" : "empty"}
-      initial={false}
+      class={["ds-image-slot", props.class]}
+      data-state={props.image ? "filled" : "empty"}
       role="group"
-      transition={transition}
+      style={{ opacity: props.disabled ? 0.64 : 1 }}
     >
-      <AnimatePresence initial={false} mode="wait">
-        {image ? (
-          <motion.div
-            key="filled"
-            animate={{ opacity: 1, scale: 1 }}
-            className="ds-image-slot-content"
-            exit={{ opacity: 0, scale: contentScale }}
-            initial={{ opacity: 0.86, scale: contentScale }}
-            transition={transition}
-          >
-            <img
-              alt={image.altText}
-              className="ds-image-slot-media"
-              draggable={false}
-              src={image.dataUrl}
-            />
-            <div className="ds-image-slot-overlay">
-              <span className="ds-image-slot-name">{image.name}</span>
-            </div>
-          </motion.div>
-        ) : (
-          <motion.div
-            key="empty"
-            animate={{ opacity: 1, scale: 1 }}
-            className="ds-image-slot-content"
-            exit={{ opacity: 0, scale: contentScale }}
-            initial={{ opacity: 0.86, scale: contentScale }}
-            transition={transition}
-          >
+      <Show
+        when={shownImage()}
+        fallback={
+          <div class="ds-image-slot-content" ref={setContentElement}>
             <input
-              accept={accept}
-              aria-label={`Upload image to slot ${slotNumber}`}
-              className="ds-image-slot-input"
-              disabled={disabled}
+              accept={props.accept ?? BOARD_IMAGE_FILE_ACCEPT}
+              aria-label={`Upload image to slot ${slotNumber()}`}
+              class="ds-image-slot-input"
+              disabled={props.disabled ?? false}
               id={inputId}
               onChange={handleFileChange}
               type="file"
             />
-            <label className="ds-image-slot-empty" htmlFor={inputId}>
-              <span aria-hidden="true" className="ds-image-slot-plus">
+            <label class="ds-image-slot-empty" for={inputId}>
+              <span aria-hidden="true" class="ds-image-slot-plus">
                 +
               </span>
-              <span className="ds-visually-hidden">Add image to slot {slotNumber}</span>
+              <span class="ds-visually-hidden">Add image to slot {slotNumber()}</span>
             </label>
-          </motion.div>
+          </div>
+        }
+      >
+        {(image) => (
+          <div class="ds-image-slot-content" ref={setContentElement}>
+            <img
+              alt={image().altText}
+              class="ds-image-slot-media"
+              draggable="false"
+              src={image().dataUrl}
+            />
+            <div class="ds-image-slot-overlay">
+              <span class="ds-image-slot-name">{image().name}</span>
+            </div>
+          </div>
         )}
-      </AnimatePresence>
-    </motion.div>
+      </Show>
+    </div>
   );
 }

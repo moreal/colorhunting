@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
+import { settle, settlePromises } from "../test/settle";
 import { moveBoardSlot, type BoardSlot, type Image } from "../domain/appState";
 import { designTokens } from "../designSystem/tokens";
 import {
@@ -53,7 +54,7 @@ describe("design system components", () => {
   });
 
   it("로고는 홈 링크로 읽히는 제품 이름을 제공한다", () => {
-    render(<Logo />);
+    render(() => <Logo />);
 
     expect(screen.getByRole("link", { name: "Colorhunting home" })).toHaveTextContent(
       "Colorhunting",
@@ -61,7 +62,7 @@ describe("design system components", () => {
   });
 
   it("페이지 로고는 표준 페이지 로고 크기 클래스를 적용한다", () => {
-    render(<PageLogo inert />);
+    render(() => <PageLogo inert />);
 
     const logo = document.querySelector(".ds-page-logo");
 
@@ -72,7 +73,7 @@ describe("design system components", () => {
   it("정보 버튼은 키보드로 실행할 수 있다", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn<() => void>();
-    render(<InfoButton onClick={onClick} />);
+    render(() => <InfoButton onClick={onClick} />);
 
     screen.getByRole("button", { name: "Open information" }).focus();
     await user.keyboard("{Enter}");
@@ -81,7 +82,7 @@ describe("design system components", () => {
   });
 
   it("닫기 버튼은 명시적인 접근 가능한 이름을 가진다", () => {
-    render(<CloseButton label="Close popup" />);
+    render(() => <CloseButton label="Close popup" />);
 
     expect(screen.getByRole("button", { name: "Close popup" })).toBeInTheDocument();
   });
@@ -89,7 +90,7 @@ describe("design system components", () => {
   it("다운로드 버튼은 활성 상태에서 다운로드 실행을 알린다", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn<() => void>();
-    render(<DownloadButton onClick={onClick} />);
+    render(() => <DownloadButton onClick={onClick} />);
 
     const button = screen.getByRole("button", { name: "DOWNLOAD" });
     const icon = button.querySelector(".ds-download-button-icon");
@@ -105,7 +106,7 @@ describe("design system components", () => {
   it("다운로드 버튼은 비활성 상태에서 실행되지 않는다", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn<() => void>();
-    render(<DownloadButton disabled onClick={onClick} />);
+    render(() => <DownloadButton disabled onClick={onClick} />);
 
     const button = screen.getByRole("button", { name: "DOWNLOAD" });
 
@@ -118,7 +119,7 @@ describe("design system components", () => {
   it("다운로드 버튼은 준비 중 상태에서 바쁜 상태를 알리고 실행되지 않는다", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn<() => void>();
-    render(<DownloadButton onClick={onClick} status="loading" />);
+    render(() => <DownloadButton onClick={onClick} status="loading" />);
 
     const button = screen.getByRole("button", { name: "Preparing download" });
 
@@ -131,7 +132,7 @@ describe("design system components", () => {
   it("확인 버튼은 색상 prop을 배경색 변수로 전달하고 클릭을 실행한다", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn<() => void>();
-    render(<ConfirmButton color="#34C759" onClick={onClick} />);
+    render(() => <ConfirmButton color="#34C759" onClick={onClick} />);
 
     const button = screen.getByRole("button", { name: "Confirm" });
 
@@ -145,7 +146,7 @@ describe("design system components", () => {
   it("리셋 버튼은 명시적인 이름과 비활성 상태를 제공한다", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn<() => void>();
-    render(<ResetButton disabled onClick={onClick} />);
+    render(() => <ResetButton disabled onClick={onClick} />);
 
     const button = screen.getByRole("button", { name: "Reset" });
 
@@ -159,7 +160,7 @@ describe("design system components", () => {
   it("다운로드 바텀시트는 이미지가 부족하면 버튼을 막고 빈 상태 메시지를 보여준다", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn<() => void>();
-    render(<DownloadBottomSheet buttonProps={{ onClick }} state="NON_ENOUGH_IMAGES" />);
+    render(() => <DownloadBottomSheet buttonProps={{ onClick }} state="NON_ENOUGH_IMAGES" />);
 
     const button = screen.getByRole("button", { name: "DOWNLOAD" });
 
@@ -172,7 +173,7 @@ describe("design system components", () => {
   it("다운로드 바텀시트는 이미지가 충분하면 버튼만 활성화하고 클릭을 전달한다", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn<() => void>();
-    render(<DownloadBottomSheet buttonProps={{ onClick }} state="ENOUGH_IMAGES" />);
+    render(() => <DownloadBottomSheet buttonProps={{ onClick }} state="ENOUGH_IMAGES" />);
 
     const button = screen.getByRole("button", { name: "DOWNLOAD" });
 
@@ -184,21 +185,28 @@ describe("design system components", () => {
   });
 
   it("다운로드 바텀시트는 완료 후 성공 메시지를 보여준다", () => {
-    render(<DownloadBottomSheet state="DOWNLOAD_COMPLETED" />);
+    render(() => <DownloadBottomSheet state="DOWNLOAD_COMPLETED" />);
 
     expect(screen.getByRole("button", { name: "DOWNLOAD" })).not.toBeDisabled();
     expect(screen.getByText("다운로드 완료했어요!")).toBeVisible();
   });
 
   it("다운로드 바텀시트는 수동 저장 준비 상태 메시지를 보여준다", () => {
-    render(<DownloadBottomSheet state="MANUAL_SAVE_READY" />);
+    render(() => <DownloadBottomSheet state="MANUAL_SAVE_READY" />);
 
     expect(screen.getByRole("button", { name: "DOWNLOAD" })).not.toBeDisabled();
     expect(screen.getByText("이미지를 저장할 수 있어요!")).toBeVisible();
   });
 
   it("다운로드 바텀시트는 삭제 모드에서 드롭 안내와 활성 상태를 보여준다", () => {
-    const { rerender } = render(<DownloadBottomSheet mode="remove" state="ENOUGH_IMAGES" />);
+    const [isTargetActive, setIsTargetActive] = createSignal(false);
+    render(() => (
+      <DownloadBottomSheet
+        mode="remove"
+        removeTargetActive={isTargetActive()}
+        state="ENOUGH_IMAGES"
+      />
+    ));
 
     expect(screen.queryByRole("button", { name: "DOWNLOAD" })).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("삭제하려면 끌어다 놓으세요");
@@ -207,7 +215,7 @@ describe("design system components", () => {
       "idle",
     );
 
-    rerender(<DownloadBottomSheet mode="remove" removeTargetActive state="ENOUGH_IMAGES" />);
+    settle(() => setIsTargetActive(true));
 
     expect(document.querySelector(".ds-download-bottom-sheet")).toHaveAttribute(
       "data-remove-target",
@@ -220,12 +228,12 @@ describe("design system components", () => {
   });
 
   it("삭제 버튼은 기본 상태와 드래그 오버 상태를 구분한다", () => {
-    render(
+    render(() => (
       <>
         <RemoveButton label="Remove first image" />
         <RemoveButton label="Remove hovered image" pressed />
-      </>,
-    );
+      </>
+    ));
 
     expect(screen.getByRole("button", { name: "Remove first image" })).toHaveAttribute(
       "data-state",
@@ -246,7 +254,7 @@ describe("design system components", () => {
   it("삭제 버튼은 비활성 상태가 드래그 오버보다 우선하고 실행되지 않는다", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn<() => void>();
-    render(<RemoveButton disabled label="Remove disabled image" onClick={onClick} pressed />);
+    render(() => <RemoveButton disabled label="Remove disabled image" onClick={onClick} pressed />);
 
     const button = screen.getByRole("button", { name: "Remove disabled image" });
 
@@ -295,7 +303,7 @@ describe("design system components", () => {
   });
 
   it("색상 카드는 색상 라벨과 색상 값을 접근 가능한 이름으로 제공한다", () => {
-    render(<ColorCard color={{ hex: designTokens.color.colorCard.green }} title="GREEN" />);
+    render(() => <ColorCard color={{ hex: designTokens.color.colorCard.green }} title="GREEN" />);
 
     const card = screen.getByRole("article", { name: "GREEN #34C759" });
 
@@ -305,7 +313,7 @@ describe("design system components", () => {
   });
 
   it("색상 카드의 glow 레이어는 카드 article 밖에서 분리된다", () => {
-    render(<ColorCard color={{ hex: designTokens.color.colorCard.red }} title="RED" />);
+    render(() => <ColorCard color={{ hex: designTokens.color.colorCard.red }} title="RED" />);
 
     const card = screen.getByRole("article", { name: "RED #EF4B4B" });
     const root = card.parentElement;
@@ -316,7 +324,7 @@ describe("design system components", () => {
   });
 
   it("빈 이미지 슬롯은 슬롯 번호가 포함된 파일 입력을 제공한다", () => {
-    render(<ImageSlot image={null} slotIndex={2} />);
+    render(() => <ImageSlot image={null} slotIndex={2} />);
 
     expect(screen.getByRole("group", { name: "Add image to slot 3" })).toBeInTheDocument();
     expect(screen.getByLabelText("Upload image to slot 3")).toHaveAttribute(
@@ -329,7 +337,7 @@ describe("design system components", () => {
     const user = userEvent.setup();
     const onImageSelect = vi.fn<(slotIndex: number, file: File) => void>();
     const file = new File(["image"], "palette.png", { type: "image/png" });
-    render(<ImageSlot image={null} onImageSelect={onImageSelect} slotIndex={0} />);
+    render(() => <ImageSlot image={null} onImageSelect={onImageSelect} slotIndex={0} />);
 
     await user.upload(screen.getByLabelText("Upload image to slot 1"), file);
 
@@ -337,7 +345,7 @@ describe("design system components", () => {
   });
 
   it("채워진 이미지 슬롯은 삭제 버튼 없이 이미지를 보여준다", () => {
-    render(<ImageSlot image={createSampleImage(1)} slotIndex={0} />);
+    render(() => <ImageSlot image={createSampleImage(1)} slotIndex={0} />);
 
     expect(screen.getByRole("img", { name: "Sample image 1" })).toHaveAttribute(
       "draggable",
@@ -350,7 +358,7 @@ describe("design system components", () => {
 
   it("정보 팝업은 열릴 때 포커스를 닫기 버튼으로 보내고 Escape로 닫힌다", async () => {
     const user = userEvent.setup();
-    render(<InfoPopupHarness />);
+    render(() => <InfoPopupHarness />);
 
     const opener = screen.getByRole("button", { name: "Open details" });
     await user.click(opener);
@@ -368,7 +376,7 @@ describe("design system components", () => {
 
   it("정보 팝업은 Tab 포커스를 대화상자 안에 가둔다", async () => {
     const user = userEvent.setup();
-    render(<InfoPopupHarness />);
+    render(() => <InfoPopupHarness />);
 
     await user.click(screen.getByRole("button", { name: "Open details" }));
 
@@ -385,7 +393,7 @@ describe("design system components", () => {
   });
 
   it("이미지 보드는 항상 아홉 개의 슬롯을 렌더링한다", () => {
-    render(<ImageBoard images={[createSampleImage(1)]} />);
+    render(() => <ImageBoard images={[createSampleImage(1)]} />);
 
     const board = screen.getByRole("group", { name: "Image board, 1 of 9 slots filled" });
     const slots = within(board).getAllByRole("group");
@@ -398,12 +406,12 @@ describe("design system components", () => {
   it("이미지 보드는 길게 누른 슬롯을 다른 슬롯 위치로 옮기도록 요청한다", async () => {
     vi.useFakeTimers();
     const onReorderImages = vi.fn<(fromIndex: number, toIndex: number) => boolean>(() => true);
-    render(
+    render(() => (
       <ImageBoard
         images={[createSampleImage(1), createSampleImage(2), createSampleImage(3)]}
         onReorderImages={onReorderImages}
-      />,
-    );
+      />
+    ));
     const slotFrames = getImageBoardSlotFrames();
     mockImageBoardSlotRects(slotFrames);
 
@@ -416,7 +424,7 @@ describe("design system components", () => {
     expect(getImageBoardSlotFrames()[2]).toHaveAttribute("data-drag-state", "dragging");
 
     dropSlotDragAt(slotFrames, 0, 2);
-    await act(async () => {});
+    await settlePromises();
 
     expect(onReorderImages).toHaveBeenCalledWith(0, 2);
     expect(screen.getByRole("group", { name: /Image board/ })).toHaveAttribute(
@@ -424,9 +432,10 @@ describe("design system components", () => {
       "settling",
     );
 
-    await act(async () => {
+    settle(() => {
       vi.advanceTimersByTime(200);
     });
+    await settlePromises();
     vi.useRealTimers();
     expect(screen.getByRole("group", { name: /Image board/ })).not.toHaveAttribute(
       "data-reordering",
@@ -436,19 +445,19 @@ describe("design system components", () => {
   it("이미지 보드는 터치에서 길게 누른 뒤 슬롯을 옮기도록 요청한다", async () => {
     vi.useFakeTimers();
     const onReorderImages = vi.fn<(fromIndex: number, toIndex: number) => boolean>(() => true);
-    render(
+    render(() => (
       <ImageBoard
         images={[createSampleImage(1), createSampleImage(2), createSampleImage(3)]}
         onReorderImages={onReorderImages}
-      />,
-    );
+      />
+    ));
     const slotFrames = getImageBoardSlotFrames();
     mockImageBoardSlotRects(slotFrames);
 
     beginLongPressSlotTouchDrag(slotFrames, 0);
     moveWindowSlotTouchDragToPoint({ x: 250, y: 50 });
     dropWindowSlotTouchDragAtPoint({ x: 250, y: 50 });
-    await act(async () => {});
+    await settlePromises();
 
     expect(onReorderImages).toHaveBeenCalledWith(0, 2);
     vi.useRealTimers();
@@ -457,12 +466,12 @@ describe("design system components", () => {
   it("이미지 보드는 보드 슬롯 밖에서 드래그를 끝내면 재배치를 요청하지 않고 원래 순서로 복구한다", () => {
     vi.useFakeTimers();
     const onReorderImages = vi.fn<(fromIndex: number, toIndex: number) => boolean>(() => true);
-    render(
+    render(() => (
       <ImageBoard
         images={[createSampleImage(1), createSampleImage(2), createSampleImage(3)]}
         onReorderImages={onReorderImages}
-      />,
-    );
+      />
+    ));
     const slotFrames = getImageBoardSlotFrames();
     mockImageBoardSlotRects(slotFrames);
 
@@ -480,7 +489,7 @@ describe("design system components", () => {
       "returning",
     );
 
-    act(() => {
+    settle(() => {
       vi.advanceTimersByTime(200);
     });
     expect(screen.getByRole("group", { name: /Image board/ })).not.toHaveAttribute(
@@ -493,7 +502,7 @@ describe("design system components", () => {
       vi.fn<(status: { active: boolean; overRemoveTarget: boolean }) => void>();
     const onRemoveImage = vi.fn<(slotIndex: number) => boolean>(() => true);
     let removeTarget: HTMLDivElement | null = null;
-    render(
+    render(() => (
       <>
         <ImageBoard
           getRemoveDropTargetRect={() => removeTarget?.getBoundingClientRect() ?? null}
@@ -506,8 +515,8 @@ describe("design system components", () => {
             removeTarget = element;
           }}
         />
-      </>,
-    );
+      </>
+    ));
     if (removeTarget === null) {
       throw new Error("Remove drop target must be rendered.");
     }
@@ -524,7 +533,7 @@ describe("design system components", () => {
     });
 
     dropSlotDragAtPoint(slotFrames, 0, { x: 150, y: 360 });
-    await act(async () => {});
+    await settlePromises();
 
     expect(onRemoveImage).toHaveBeenCalledWith(0);
     expect(screen.getByRole("group", { name: /Image board/ })).toHaveAttribute(
@@ -544,7 +553,7 @@ describe("design system components", () => {
       vi.fn<(status: { active: boolean; overRemoveTarget: boolean }) => void>();
     const onRemoveImage = vi.fn<(slotIndex: number) => boolean>(() => true);
     let removeTarget: HTMLDivElement | null = null;
-    render(
+    render(() => (
       <>
         <ImageBoard
           getRemoveDropTargetRect={() => removeTarget?.getBoundingClientRect() ?? null}
@@ -557,8 +566,8 @@ describe("design system components", () => {
             removeTarget = element;
           }}
         />
-      </>,
-    );
+      </>
+    ));
     if (removeTarget === null) {
       throw new Error("Remove drop target must be rendered.");
     }
@@ -575,7 +584,7 @@ describe("design system components", () => {
     });
 
     dropWindowSlotDragAtPoint({ x: 150, y: 600 });
-    await act(async () => {});
+    await settlePromises();
 
     expect(onRemoveImage).toHaveBeenCalledWith(0);
     expect(screen.getByRole("group", { name: /Image board/ })).toHaveAttribute(
@@ -583,9 +592,10 @@ describe("design system components", () => {
       "settling",
     );
 
-    await act(async () => {
+    settle(() => {
       vi.advanceTimersByTime(200);
     });
+    await settlePromises();
     vi.useRealTimers();
     expect(screen.getByRole("group", { name: /Image board/ })).not.toHaveAttribute(
       "data-reordering",
@@ -595,18 +605,18 @@ describe("design system components", () => {
   it("이미지 보드는 길게 누르기 전에 놓거나 움직이면 재배치를 시작하지 않는다", () => {
     vi.useFakeTimers();
     const onReorderImages = vi.fn<(fromIndex: number, toIndex: number) => boolean>(() => true);
-    render(
+    render(() => (
       <ImageBoard
         images={[createSampleImage(1), createSampleImage(2)]}
         onReorderImages={onReorderImages}
-      />,
-    );
+      />
+    ));
     const slotFrames = getImageBoardSlotFrames();
     mockImageBoardSlotRects(slotFrames);
 
     startSlotPress(slotFrames, 0);
     dropSlotDragAt(slotFrames, 0, 1);
-    act(() => {
+    settle(() => {
       vi.advanceTimersByTime(300);
     });
     expect(onReorderImages).not.toHaveBeenCalled();
@@ -616,7 +626,7 @@ describe("design system components", () => {
 
     startSlotPress(slotFrames, 0);
     movePressedSlotBy(slotFrames, 0, 20, 0);
-    act(() => {
+    settle(() => {
       vi.advanceTimersByTime(300);
     });
     dropSlotDragAt(slotFrames, 0, 1);
@@ -626,12 +636,12 @@ describe("design system components", () => {
   it("이미지 보드는 pointer cancel이 발생하면 저장하지 않고 원래 순서로 복구한다", () => {
     vi.useFakeTimers();
     const onReorderImages = vi.fn<(fromIndex: number, toIndex: number) => boolean>(() => true);
-    render(
+    render(() => (
       <ImageBoard
         images={[createSampleImage(1), createSampleImage(2), createSampleImage(3)]}
         onReorderImages={onReorderImages}
-      />,
-    );
+      />
+    ));
     const slotFrames = getImageBoardSlotFrames();
     mockImageBoardSlotRects(slotFrames);
 
@@ -644,7 +654,7 @@ describe("design system components", () => {
       within(getImageBoardSlotGroups()[0]).getByRole("img", { name: "Sample image 1" }),
     ).toBeInTheDocument();
 
-    act(() => {
+    settle(() => {
       vi.advanceTimersByTime(200);
     });
     expect(screen.getByRole("group", { name: /Image board/ })).not.toHaveAttribute(
@@ -655,12 +665,12 @@ describe("design system components", () => {
   it("이미지 보드는 키보드로 이미지 위치를 한 칸씩 옮기도록 요청한다", async () => {
     const user = userEvent.setup();
     const onReorderImages = vi.fn<(fromIndex: number, toIndex: number) => boolean>(() => true);
-    render(
+    render(() => (
       <ImageBoard
         images={[createSampleImage(1), createSampleImage(2)]}
         onReorderImages={onReorderImages}
-      />,
-    );
+      />
+    ));
 
     screen.getByRole("button", { name: "Move image in slot 1 forward" }).focus();
     await user.keyboard("{Enter}");
@@ -669,18 +679,18 @@ describe("design system components", () => {
   });
 
   it("하단 액션 바는 툴바 역할과 이름으로 액션 묶음을 표현한다", () => {
-    render(
+    render(() => (
       <BottomActionBar label="Board actions">
         <DownloadButton />
-      </BottomActionBar>,
-    );
+      </BottomActionBar>
+    ));
 
     expect(screen.getByRole("toolbar", { name: "Board actions" })).toBeInTheDocument();
   });
 
   it("이미지 보드는 저장된 순서가 바뀐 뒤에도 다시 드래그할 수 있다", async () => {
     vi.useFakeTimers();
-    render(<ControlledImageBoard images={[createSampleImage(1), createSampleImage(2)]} />);
+    render(() => <ControlledImageBoard images={[createSampleImage(1), createSampleImage(2)]} />);
 
     let slotFrames = getImageBoardSlotFrames();
     mockImageBoardSlotRects(slotFrames);
@@ -688,12 +698,12 @@ describe("design system components", () => {
     beginLongPressSlotDrag(slotFrames, 0);
     moveSlotDragTo(slotFrames, 0, 2);
     dropSlotDragAt(slotFrames, 0, 2);
-    await act(async () => {});
+    await settlePromises();
 
-    act(() => {
+    settle(() => {
       vi.advanceTimersByTime(200);
     });
-    await act(async () => {});
+    await settlePromises();
 
     expect(screen.getAllByRole("img").map((image) => image.getAttribute("alt"))).toEqual([
       "Sample image 2",
@@ -713,12 +723,12 @@ describe("design system components", () => {
     );
     moveSlotDragTo(slotFrames, 2, 0);
     dropSlotDragAt(slotFrames, 2, 0);
-    await act(async () => {});
+    await settlePromises();
 
-    act(() => {
+    settle(() => {
       vi.advanceTimersByTime(200);
     });
-    await act(async () => {});
+    await settlePromises();
 
     expect(screen.getAllByRole("img").map((image) => image.getAttribute("alt"))).toEqual([
       "Sample image 1",
@@ -731,14 +741,14 @@ describe("design system components", () => {
 });
 
 function InfoPopupHarness() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = createSignal(false);
 
   return (
     <>
       <button onClick={() => setOpen(true)} type="button">
         Open details
       </button>
-      <InfoPopup onClose={() => setOpen(false)} open={open} title="About Colorhunting">
+      <InfoPopup onClose={() => setOpen(false)} open={open()} title="About Colorhunting">
         <p>Colorhunting keeps palette and image-board decisions in one flow.</p>
         <button type="button">Read details</button>
       </InfoPopup>
@@ -746,16 +756,16 @@ function InfoPopupHarness() {
   );
 }
 
-function ControlledImageBoard({ images }: { images: readonly BoardSlot[] }) {
-  const [boardImages, setBoardImages] = useState<readonly BoardSlot[]>(() =>
-    createTestBoard(images),
+function ControlledImageBoard(props: { images: readonly BoardSlot[] }) {
+  const [boardImages, setBoardImages] = createSignal<readonly BoardSlot[]>(
+    createTestBoard(props.images),
   );
 
   return (
     <ImageBoard
-      images={boardImages}
+      images={boardImages()}
       onReorderImages={(fromIndex, toIndex) => {
-        const nextImages = moveBoardSlot(boardImages, fromIndex, toIndex);
+        const nextImages = moveBoardSlot(boardImages(), fromIndex, toIndex);
 
         if (nextImages === null) {
           return false;

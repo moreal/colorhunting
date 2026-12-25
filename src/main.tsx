@@ -1,5 +1,4 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
+import { render } from "@solidjs/web";
 import App from "./App";
 import { createRuntimeAppProps } from "./appRuntime";
 import "./index.css";
@@ -10,8 +9,4 @@ if (rootElement === null) {
   throw new Error("Root element not found.");
 }
 
-createRoot(rootElement).render(
-  <StrictMode>
-    <App {...createRuntimeAppProps()} />
-  </StrictMode>,
-);
+render(() => <App {...createRuntimeAppProps()} />, rootElement);

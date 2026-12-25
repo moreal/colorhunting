@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { ColorHuntingInfoPopup } from "./ColorHuntingInfoPopup";
 
 const meta = {

@@ -1,104 +1,107 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { classNames } from "./classNames";
+import { createEffect, Show, type Element } from "solid-js";
+import { animateElement } from "../motion/animateElement";
+import { createPresence } from "../motion/createPresence";
 import { CloseButton } from "./CloseButton";
 
 export type InfoPopupProps = {
-  children: ReactNode;
-  className?: string;
+  children: Element;
+  class?: string;
   closeLabel?: string;
   onClose: () => void;
   open: boolean;
   title: string;
 };
 
-export function InfoPopup({
-  children,
-  className,
-  closeLabel = "Close information",
-  onClose,
-  open,
-  title,
-}: InfoPopupProps) {
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const dialogRef = useRef<HTMLElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
-  const shouldReduceMotion = useReducedMotion();
+const BACKDROP_VISIBLE = { opacity: "1" };
+const BACKDROP_HIDDEN = { opacity: "0" };
+const DIALOG_VISIBLE = { transform: "none" };
+const DIALOG_HIDDEN = { transform: "translateY(8px) scale(0.98)" };
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
+export function InfoPopup(props: InfoPopupProps) {
+  let backdropElement: HTMLDivElement | undefined;
+  let closeButtonElement: HTMLButtonElement | undefined;
+  let dialogElement: HTMLElement | undefined;
 
-    previousFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeButtonRef.current?.focus();
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        onClose();
+  const isShown = createPresence(() => props.open, {
+    enter: (isReturning) => {
+      if (!backdropElement?.isConnected || !dialogElement) {
         return;
       }
 
-      if (event.key === "Tab") {
-        trapDialogFocus(event, dialogRef.current);
+      void animateElement(backdropElement, {
+        from: isReturning ? undefined : BACKDROP_HIDDEN,
+        to: BACKDROP_VISIBLE,
+      });
+      void animateElement(dialogElement, {
+        from: isReturning ? undefined : DIALOG_HIDDEN,
+        to: DIALOG_VISIBLE,
+      });
+    },
+    exit: () => {
+      if (!backdropElement?.isConnected || !dialogElement) {
+        return undefined;
       }
-    }
 
-    document.addEventListener("keydown", handleKeyDown);
+      void animateElement(dialogElement, { to: DIALOG_HIDDEN });
+      return animateElement(backdropElement, { to: BACKDROP_HIDDEN });
+    },
+    getKey: (open) => open,
+  });
 
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      previousFocusRef.current?.focus();
-    };
-  }, [onClose, open]);
+  createEffect(
+    () => props.open && isShown(),
+    (isOpen) => {
+      if (!isOpen) {
+        return;
+      }
+
+      const previousFocus =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+      closeButtonElement?.focus();
+
+      function handleKeyDown(event: KeyboardEvent) {
+        if (event.key === "Escape") {
+          props.onClose();
+          return;
+        }
+
+        if (event.key === "Tab") {
+          trapDialogFocus(event, dialogElement);
+        }
+      }
+
+      document.addEventListener("keydown", handleKeyDown);
+
+      return () => {
+        document.removeEventListener("keydown", handleKeyDown);
+        previousFocus?.focus();
+      };
+    },
+  );
 
   return (
-    <AnimatePresence>
-      {open ? (
-        <motion.div
-          animate={{ opacity: 1 }}
-          className="ds-dialog-backdrop"
-          exit={{ opacity: 0 }}
-          initial={{ opacity: 0 }}
-          transition={{
-            duration: shouldReduceMotion ? 0 : 0.18,
-            ease: [0.2, 0, 0, 1],
-          }}
+    <Show when={isShown()}>
+      <div class="ds-dialog-backdrop" ref={(element) => (backdropElement = element)}>
+        <section
+          aria-label={props.title}
+          aria-modal="true"
+          class={["ds-dialog-surface", props.class]}
+          ref={(element) => (dialogElement = element)}
+          role="dialog"
         >
-          <motion.section
-            animate={{ scale: 1, y: 0 }}
-            aria-label={title}
-            aria-modal="true"
-            className={classNames("ds-dialog-surface", className)}
-            exit={{
-              scale: shouldReduceMotion ? 1 : 0.98,
-              y: shouldReduceMotion ? 0 : 8,
-            }}
-            initial={{
-              scale: shouldReduceMotion ? 1 : 0.98,
-              y: shouldReduceMotion ? 0 : 8,
-            }}
-            ref={dialogRef}
-            role="dialog"
-            transition={{
-              duration: shouldReduceMotion ? 0 : 0.18,
-              ease: [0.2, 0, 0, 1],
-            }}
-          >
-            <div className="ds-dialog-header">
-              <CloseButton
-                className="ds-dialog-close-button"
-                label={closeLabel}
-                onClick={onClose}
-                ref={closeButtonRef}
-              />
-            </div>
-            <div className="ds-dialog-content">{children}</div>
-          </motion.section>
-        </motion.div>
-      ) : null}
-    </AnimatePresence>
+          <div class="ds-dialog-header">
+            <CloseButton
+              class="ds-dialog-close-button"
+              label={props.closeLabel ?? "Close information"}
+              onClick={() => props.onClose()}
+              ref={(element) => (closeButtonElement = element)}
+            />
+          </div>
+          <div class="ds-dialog-content">{props.children}</div>
+        </section>
+      </div>
+    </Show>
   );
 }
 
@@ -111,8 +114,8 @@ const FOCUSABLE_SELECTOR = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(",");
 
-function trapDialogFocus(event: KeyboardEvent, dialogElement: HTMLElement | null) {
-  if (dialogElement === null) {
+function trapDialogFocus(event: KeyboardEvent, dialogElement: HTMLElement | undefined) {
+  if (dialogElement === undefined) {
     return;
   }
 

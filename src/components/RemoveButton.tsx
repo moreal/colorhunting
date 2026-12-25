@@ -1,32 +1,27 @@
-import type { ButtonHTMLAttributes } from "react";
-import { classNames } from "./classNames";
+import type { JSX } from "@solidjs/web";
+import { omit } from "solid-js";
 
 export type RemoveButtonProps = Omit<
-  ButtonHTMLAttributes<HTMLButtonElement>,
-  "children" | "type"
+  JSX.ButtonHTMLAttributes<HTMLButtonElement>,
+  "children" | "disabled" | "type"
 > & {
+  disabled?: boolean;
   label?: string;
   pressed?: boolean;
   size?: "compact" | "default";
 };
 
-export function RemoveButton({
-  className,
-  disabled = false,
-  label = "Remove image",
-  pressed = false,
-  size = "default",
-  ...buttonProps
-}: RemoveButtonProps) {
-  const state = disabled ? "disabled" : pressed ? "pressed" : "enabled";
+export function RemoveButton(props: RemoveButtonProps) {
+  const buttonProps = omit(props, "class", "disabled", "label", "pressed", "size");
+  const state = () => (props.disabled ? "disabled" : props.pressed ? "pressed" : "enabled");
 
   return (
     <button
-      aria-label={label}
-      className={classNames("ds-remove-button", className)}
-      data-size={size}
-      data-state={state}
-      disabled={disabled}
+      aria-label={props.label ?? "Remove image"}
+      class={["ds-remove-button", props.class]}
+      data-size={props.size ?? "default"}
+      data-state={state()}
+      disabled={props.disabled ?? false}
       type="button"
       {...buttonProps}
     >
@@ -39,7 +34,7 @@ export function RemoveButtonIcon() {
   return (
     <svg
       aria-hidden="true"
-      className="ds-remove-button-icon"
+      class="ds-remove-button-icon"
       fill="none"
       height="24"
       viewBox="0 0 20 24"

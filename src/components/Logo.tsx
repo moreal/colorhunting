@@ -1,82 +1,85 @@
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, HTMLAttributes } from "react";
-import { classNames } from "./classNames";
+import type { JSX } from "@solidjs/web";
+import { Match, omit, Switch } from "solid-js";
 import logoUrl from "../logo.svg";
 
-type LinkLogoProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "children"> & {
+type LinkLogoProps = Omit<JSX.AnchorHTMLAttributes<HTMLAnchorElement>, "children" | "inert"> & {
   as?: "link";
   inert?: false;
 };
 
-type ButtonLogoProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "type"> & {
+type ButtonLogoProps = Omit<
+  JSX.ButtonHTMLAttributes<HTMLButtonElement>,
+  "children" | "inert" | "type"
+> & {
   as: "button";
   inert?: false;
 };
 
-type InertLogoProps = Omit<HTMLAttributes<HTMLSpanElement>, "children"> & {
+type InertLogoProps = Omit<JSX.HTMLAttributes<HTMLSpanElement>, "children" | "inert"> & {
   inert: true;
 };
 
 export type LogoProps = ButtonLogoProps | InertLogoProps | LinkLogoProps;
 
 export function Logo(props: LogoProps) {
-  const { "aria-label": ariaLabel, className } = props;
-  const logoClassName = classNames("ds-logo", className);
-  const logoContent = (
-    <>
-      <img alt="" aria-hidden="true" className="ds-logo-image" src={logoUrl} />
-      <span className="ds-visually-hidden">Colorhunting</span>
-    </>
+  return (
+    <Switch fallback={<LinkLogo {...(props as LinkLogoProps)} />}>
+      <Match when={isInertLogoProps(props)}>
+        <InertLogo {...(props as InertLogoProps)} />
+      </Match>
+      <Match when={isButtonLogoProps(props)}>
+        <ButtonLogo {...(props as ButtonLogoProps)} />
+      </Match>
+    </Switch>
   );
+}
 
-  if (isInertLogoProps(props)) {
-    const { "aria-label": _ariaLabel, className: _className, inert: _inert, ...spanProps } = props;
+function InertLogo(props: InertLogoProps) {
+  const spanProps = omit(props, "aria-label", "class", "inert");
 
-    return (
-      <span {...spanProps} aria-hidden="true" className={logoClassName}>
-        {logoContent}
-      </span>
-    );
-  }
+  return (
+    <span {...spanProps} aria-hidden="true" class={["ds-logo", props.class]}>
+      <LogoContent />
+    </span>
+  );
+}
 
-  if (isButtonLogoProps(props)) {
-    const {
-      "aria-label": _ariaLabel,
-      as: _as,
-      className: _className,
-      inert: _inert,
-      ...buttonProps
-    } = props;
+function ButtonLogo(props: ButtonLogoProps) {
+  const buttonProps = omit(props, "aria-label", "as", "class", "inert");
 
-    return (
-      <button
-        aria-label={ariaLabel ?? "Colorhunting"}
-        className={logoClassName}
-        type="button"
-        {...buttonProps}
-      >
-        {logoContent}
-      </button>
-    );
-  }
+  return (
+    <button
+      aria-label={props["aria-label"] ?? "Colorhunting"}
+      class={["ds-logo", props.class]}
+      type="button"
+      {...buttonProps}
+    >
+      <LogoContent />
+    </button>
+  );
+}
 
-  const {
-    "aria-label": _ariaLabel,
-    as: _as,
-    className: _className,
-    href = "/",
-    inert: _inert,
-    ...linkProps
-  } = props;
+function LinkLogo(props: LinkLogoProps) {
+  const linkProps = omit(props, "aria-label", "as", "class", "href", "inert");
 
   return (
     <a
-      aria-label={ariaLabel ?? "Colorhunting home"}
-      className={logoClassName}
-      href={href}
+      aria-label={props["aria-label"] ?? "Colorhunting home"}
+      class={["ds-logo", props.class]}
+      href={props.href ?? "/"}
       {...linkProps}
     >
-      {logoContent}
+      <LogoContent />
     </a>
+  );
+}
+
+function LogoContent() {
+  return (
+    <>
+      <img alt="" aria-hidden="true" class="ds-logo-image" src={logoUrl} />
+      <span class="ds-visually-hidden">Colorhunting</span>
+    </>
   );
 }
 
